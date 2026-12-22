@@ -2,7 +2,7 @@ export interface SigningField { id?: string; recipient: number; page: number; x:
 export interface SigningRecipient { id: string; name: string; email: string; position: number; status: string; signed_at: number | null; viewed_at: number | null }
 export interface SigningSummary { id: string; title: string; filename: string; sender: string; message: string; status: string; version: number; created_at: number; expires_at: number; finished_at: number | null; reason: string; pages: { width: number; height: number }[] }
 export interface SigningRequest extends SigningSummary { fields: SigningField[]; recipients: SigningRecipient[]; events: { type: string; actor: string; at: number; detail: string }[]; notifications: { id: string; email: string; kind: string; state: string; attempts: number; created_at: number; sent_at: number | null }[] }
-export interface RecipientRequest extends SigningSummary { fields: SigningField[]; recipient: { name: string; email: string; status: string } }
+export interface RecipientRequest extends SigningSummary { fields: SigningField[]; placementRequired: boolean; recipient: { name: string; email: string; status: string; position: number } }
 export class SigningError extends Error { constructor(message: string, public status: number) { super(message); } }
 export async function signingFetch<T>(path: string, options: { method?: string; body?: unknown; token?: string; signal?: AbortSignal; binary?: boolean; keepalive?: boolean } = {}): Promise<T> {
   let response: Response;

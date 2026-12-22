@@ -1,4 +1,4 @@
-import { PDFDocument, PDFDict, PDFName, degrees, rgb } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFName, degrees } from 'pdf-lib';
 
 const bad = message => Object.assign(new Error(message), { status: 400 });
 export const MAX_PDF_BYTES = 15 * 1024 * 1024;
@@ -23,15 +23,17 @@ export async function inspectPdf(bytes) {
     return rotation === 90 || rotation === 270 ? { width: height, height: width } : { width, height };
   });
 }
-export function validateFields(value, pages, count) {
-  if (!Array.isArray(value) || value.length < count || value.length > 100) throw bad('Assign at least one signature field to each recipient (100 fields maximum).');
+export function validateFields(value, pages, count, { requireEachRecipient = true } = {}) {
+  if (!Array.isArray(value) || value.length > 100) throw bad('Use up to 100 signature fields.');
   const fields = value.map((f, i) => {
     if (!f || !Number.isInteger(f.recipient) || f.recipient < 0 || f.recipient >= count || !Number.isInteger(f.page) || !pages[f.page]) throw bad('A signature field has an invalid recipient or page.');
     const { width, height } = pages[f.page];
     if (![f.x, f.y, f.w, f.h].every(Number.isFinite) || f.x < 0 || f.y < 0 || f.w < 60 || f.h < 35 || f.w > 500 || f.h > 250 || f.x + f.w > width + 0.01 || f.y + f.h > height + 0.01) throw bad('Keep signature fields inside the page and large enough to sign.');
     return { id: `field-${i + 1}`, recipient: f.recipient, page: f.page, x: f.x, y: f.y, w: f.w, h: f.h };
   });
-  for (let i = 0; i < count; i++) if (!fields.some(f => f.recipient === i)) throw bad('Every recipient needs at least one signature field.');
+  if (requireEachRecipient) for (let i = 0; i < count; i++) if (!fields.some(f => f.recipient === i)) throw bad('Every recipient needs at least one signature field.');
+  // Leave space for at least one placement from each unassigned recipient.
+  if (fields.length + count - new Set(fields.map(f => f.recipient)).size > 100) throw bad('Leave room for each recipient to place a signature (100 fields maximum).');
   for (let i = 0; i < fields.length; i++) for (let j = i + 1; j < fields.length; j++) {
     const a = fields[i], b = fields[j];
     if (a.page === b.page && a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) throw bad('Signature fields must not overlap.');
@@ -58,17 +60,16 @@ export function pagePlacer(page) {
   };
   return { at, rotate: degrees(r) };
 }
-export async function applySignature(pdf, signature, fields, at, envelopeId) {
+export async function applySignature(pdf, signature, fields, envelopeId) {
   const bytes = validateSignature(signature);
   const doc = await PDFDocument.load(pdf, { updateMetadata: false });
   let image;
   try { image = await doc.embedPng(bytes); } catch { throw bad('The signature image could not be read. Draw it again.'); }
   for (const f of fields) {
     const page = doc.getPage(f.page), place = pagePlacer(page);
-    const scale = Math.min(f.w / image.width, (f.h - 14) / image.height);
+    const scale = Math.min(f.w / image.width, f.h / image.height);
     const w = image.width * scale, h = image.height * scale;
-    page.drawImage(image, { ...place.at(f.x + (f.w - w) / 2, f.y + h), width: w, height: h, rotate: place.rotate });
-    page.drawText(new Date(at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC', { ...place.at(f.x, f.y + f.h - 2), size: Math.min(8, f.w / 15), color: rgb(0.2, 0.25, 0.2), rotate: place.rotate });
+    page.drawImage(image, { ...place.at(f.x + (f.w - w) / 2, f.y + (f.h + h) / 2), width: w, height: h, rotate: place.rotate });
   }
   // The old local change record refers to an earlier version, so remove it.
   const info = doc.context.lookup(doc.context.trailerInfo.Info);

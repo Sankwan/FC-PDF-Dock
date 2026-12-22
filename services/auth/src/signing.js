@@ -74,7 +74,10 @@ export function createSigning({ config, store, mailer, now, currentSession, send
   const queue = (e, kind, to, rid = null) => run('INSERT INTO signing_outbox(id,envelope_id,recipient_id,email,kind,next_at,created_at) VALUES(?,?,?,?,?,?,?)', id(), e.id, rid, to, kind, now(), now());
   const summary = e => ({ id: e.id, title: e.title, filename: e.filename, message: e.message, sender: e.owner, status: e.status === 'pending' && e.expires_at <= now() ? 'expired' : e.status, version: e.version, created_at: e.created_at, expires_at: e.expires_at, finished_at: e.finished_at, reason: e.reason, pages: JSON.parse(e.pages) });
   const details = e => ({ ...summary(e), fields: JSON.parse(e.fields), recipients: recipients(e.id).map(r => ({ id: r.id, name: r.name, email: r.email, position: r.position, status: r.status, signed_at: r.signed_at, viewed_at: r.viewed_at })), events: all('SELECT type,actor,at,detail FROM signing_events WHERE envelope_id=? ORDER BY id', e.id), notifications: all('SELECT id,email,kind,state,attempts,created_at,sent_at FROM signing_outbox WHERE envelope_id=? ORDER BY created_at,id', e.id) });
-  const recipientDetails = (e, r) => ({ ...summary(e), recipient: { name: r.name, email: r.email, status: r.status }, fields: JSON.parse(e.fields).filter(f => f.recipient === r.position) });
+  const recipientDetails = (e, r) => {
+    const fields = JSON.parse(e.fields).filter(f => f.recipient === r.position);
+    return { ...summary(e), recipient: { name: r.name, email: r.email, status: r.status, position: r.position }, fields, placementRequired: fields.length === 0 };
+  };
   const binary = (res, e) => { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="document.pdf"; filename*=UTF-8''${encodeURIComponent(e.filename).replace(/'/g, '%27')}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' }); res.end(e.pdf); };
 
   let pumping = null;
@@ -176,7 +179,7 @@ export function createSigning({ config, store, mailer, now, currentSession, send
         if (!Array.isArray(body.recipients) || body.recipients.length < 1 || body.recipients.length > 10) problem(400, 'Add 1 to 10 recipients in signing order.');
         const list = body.recipients.map(r => ({ name: text(r?.name, 100), email: email(r?.email) }));
         if (list.some(r => !r.name || !validEmail(r.email)) || new Set(list.map(r => r.email)).size !== list.length) problem(400, 'Each recipient needs a name and a different valid email address.');
-        const fields = validateFields(body.fields, pages, list.length), title = text(body.title);
+        const fields = validateFields(body.fields ?? [], pages, list.length, { requireEachRecipient: false }), title = text(body.title);
         if (!title) problem(400, 'Give this request a title.');
         const days = body.expiresDays ?? 14;
         if (!Number.isInteger(days) || days < 1 || days > 30) problem(400, 'Choose an expiry between 1 and 30 days.');
@@ -265,16 +268,25 @@ export function createSigning({ config, store, mailer, now, currentSession, send
           const body = await readBody(req, 710000);
           if (body.consent !== true) problem(400, 'Agree to apply your signature before finishing.');
           if (body.version !== e.version) problem(409, 'The document changed. Refresh and review it before signing.');
-          const pdf = await applySignature(e.pdf, body.signature, JSON.parse(e.fields).filter(f => f.recipient === r.position), now(), e.id);
+          let fields = JSON.parse(e.fields);
+          let ownFields = fields.filter(f => f.recipient === r.position);
+          const selfPlaced = ownFields.length === 0;
+          if (selfPlaced) {
+            if (!Array.isArray(body.fields) || !body.fields.length) problem(400, 'Place your signature on the document before finishing.');
+            if (body.fields.some(f => !f || f.recipient !== r.position)) problem(400, 'You can only place your own signature.');
+            fields = validateFields([...fields, ...body.fields], JSON.parse(e.pages), recipients(e.id).length, { requireEachRecipient: false });
+            ownFields = fields.filter(f => f.recipient === r.position);
+          }
+          const pdf = await applySignature(e.pdf, body.signature, ownFields, e.id);
           transaction(() => {
             const fresh = getEnvelope(e.id), signer = one('SELECT * FROM signing_recipients WHERE id=?', r.id);
             if (signer.status === 'signed') return;
             assertAvailable(fresh, signer, true);
             if (fresh.version !== e.version) problem(409, 'The document changed. Refresh and review it before signing.');
             if (one('SELECT COALESCE(SUM(length(pdf)),0) n FROM signing_envelopes').n - e.pdf.length + pdf.length > (config.signingStorageMB ?? 1024) * 1048576) problem(503, 'The signing storage is full. Your signature has not been committed. Contact ICT.');
-            run('UPDATE signing_envelopes SET pdf=?,version=version+1 WHERE id=?', pdf, e.id);
+            run('UPDATE signing_envelopes SET pdf=?,fields=?,version=version+1 WHERE id=?', pdf, JSON.stringify(fields), e.id);
             run("UPDATE signing_recipients SET status='signed',signed_at=?,code_hash=NULL WHERE id=?", now(), r.id);
-            event(e.id, 'signed', r.email, `Version ${e.version + 1}; explicit electronic-signature consent`);
+            event(e.id, 'signed', r.email, `Version ${e.version + 1}; explicit electronic-signature consent${selfPlaced ? '; recipient placed signature' : ''}`);
             const next = recipients(e.id).find(x => x.status === 'waiting');
             if (next) { run("UPDATE signing_recipients SET status='active' WHERE id=?", next.id); queue(e, 'invitation', next.email, next.id); }
             else {

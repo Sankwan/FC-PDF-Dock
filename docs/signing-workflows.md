@@ -14,7 +14,7 @@ This implementation provides visible electronic signatures with mailbox verifica
 
 ## Data and access
 
-Authenticated staff send requests. Recipients need no staff account and can use external mailboxes. A private invitation plus a fresh six-digit mailbox code grants a short-lived recipient session. Verification proves mailbox access, not a person's legal identity. Recipients can review the current PDF and their fields, adopt a signature, explicitly agree to apply it, and finish or decline. Signing changes only server-assigned fields. Sequential routing serializes document versions. Submissions use optimistic version checking and a database transaction so concurrent requests cannot overwrite each other.
+Authenticated staff send requests. Recipients need no staff account and can use external mailboxes. A private invitation plus a fresh six-digit mailbox code grants a short-lived recipient session. Verification proves mailbox access, not a person's legal identity. Recipients can review the current PDF and their fields, adopt a signature, explicitly agree to apply it, and finish or decline. Signing uses server-assigned fields when present. Recipients without assigned fields choose their own positions, which the server validates and records before applying the signature. Sequential routing serializes document versions. Submissions use optimistic version checking and a database transaction so concurrent requests cannot overwrite each other.
 
 Documents, recipients, field assignments, timestamps, statuses and notification jobs live in the existing durable SQLite volume. Signature capture is temporary; completed signature images are embedded in the PDF, not retained as a reusable signature library. Invitation secrets stay in URL fragments and authorization headers, never query strings. Public screens and APIs use no-store and no-referrer; PWA caching excludes signing APIs. Creation, code sending, pairing and reminders are limited. Sender ownership is checked on every management endpoint.
 
@@ -26,7 +26,7 @@ Durable notification jobs retry transient failures with backoff across process r
 
 Request creation uses a client request identifier with content checking to make retries idempotent. Signature writes recheck status and version after PDF processing. Outbound email runs independently of HTTP responses, and a restart can retry an SMTP-accepted message if the acknowledgement was not committed; duplicate email is possible while duplicate signing is prevented.
 
-Initial scope: one PDF per request, up to ten sequential recipients, signature fields with automatic UTC signing dates, review/consent, decline, sender cancellation, resend, activity export and final PDF download. Parallel routing, templates, arbitrary form fields, bulk sending, SMS, provider delivery webhooks and certified digital signatures are future work. Limits and retention are operator configuration; no production availability is implied by local implementation.
+Initial scope: one PDF per request, up to ten sequential recipients, optional signature fields and recipient-chosen positions, with signature images only on the PDF, review/consent, decline, sender cancellation, resend, activity export and final PDF download. Parallel routing, templates, arbitrary form fields, bulk sending, SMS, provider delivery webhooks and certified digital signatures are future work. Limits and retention are operator configuration; no production availability is implied by local implementation.
 
 ## Validation and rollout
 
@@ -50,3 +50,30 @@ The [live email and physical-phone test procedure](signing-rollout-test.md) cont
 
 
 The dedicated test sender now supports `MAIL_MODE=resend` over HTTPS as well as SMTP. The user chose single-inbox testing. Account/key setup and the sandbox recipient boundary are documented in [Resend test sender](resend-test-sender.md). The local ignored environment is prepared with a blank key; no live provider send or deployment has occurred. SMTP-specific acceptance wording in the signing interface was changed to transport-neutral wording.
+
+## Optional placement and signature-only PDFs
+
+Senders can proceed directly from recipients to Review & send without assigning
+fields. Some recipients may have assigned fields while others choose their own
+positions. Each unassigned recipient reviews the current PDF, creates a signature,
+places at least one position and explicitly confirms. They can adjust dimensions
+and remove positions before finishing. Assignments for other recipients cannot be
+changed. The server validates ownership, page bounds, dimensions, overlap and the
+100-field limit, persists chosen positions with the signed revision, and preserves
+sequential routing and duplicate/concurrent-submission protection. No schema
+migration is required. Existing requests retain their assignments.
+
+Only the signature image is added to the PDF, centered in each chosen box. No
+signing date or timestamp is printed beneath it. Signing times remain in the
+separate activity record. Dates already present in an input PDF are preserved;
+this change does not remove content from previously signed documents. Deploy
+frontend and auth together before testing new fieldless requests.
+
+Validation: 51 backend tests and 86 frontend/library tests passed, along with
+TypeScript, production build and Docker routing checks. The stamping regression
+decodes saved PDF drawing streams across all four right-angle rotations and
+checks that the signature image is present without added text operators. Local
+Brave checks sent a synthetic PDF without fields, placed and previewed a test
+mark as a recipient, and completed signing; recipient controls were inspected at
+390 × 844. Console-only mail and an in-memory database were used. These checks
+do not establish live inbox delivery or physical-phone behavior.

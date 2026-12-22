@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import upng from '@pdf-lib/upng';
-import { PDFDocument, PDFName, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFRawStream, decodePDFRawStream, degrees } from 'pdf-lib';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
 import { createMailer } from '../src/mailer.js';
@@ -80,6 +80,62 @@ test('complete sequential signing, mailbox verification, ownership and final cop
   assert.equal((await f.call('GET', '/requests/' + e.id + '/activity')).body.note.includes('not a certified'), true);
 });
 
+test('fieldless requests let each recipient place signatures; retries persist one signed revision', async t => {
+  const f = await fixture(t), e = await f.create({ fields: undefined });
+  assert.deepEqual(e.fields, []);
+  const first = await f.verify(e.recipients[0]);
+  const detail = (await f.call('GET', '/recipient', undefined, first)).body;
+  assert.equal(detail.placementRequired, true); assert.equal(detail.recipient.position, 0);
+  assert.equal((await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature }, first)).status, 400);
+  const fields = [f.payload.fields[0], { ...f.payload.fields[1], recipient: 0 }];
+  for (const badFields of [[], [{ ...fields[0], recipient: 1 }], [{ ...fields[0], x: 590 }], [fields[0], fields[0]], [{ ...fields[0], page: 99 }], [{ ...fields[0], w: -1 }]]) {
+    assert.equal((await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature, fields: badFields }, first)).status, 400);
+  }
+  assert.equal((await f.call('POST', '/recipient/sign', { version: 9, consent: true, signature, fields }, first)).status, 409);
+  assert.equal((await f.call('POST', '/recipient/sign', { version: 1, consent: false, signature, fields }, first)).status, 400);
+  const results = await Promise.all([1, 2].map(() => f.call('POST', '/recipient/sign', { version: 1, consent: true, signature, fields }, first)));
+  assert.ok(results.every(r => r.status === 200));
+  const after = (await f.call('GET', '/requests/' + e.id)).body;
+  assert.equal(after.version, 2); assert.equal(after.fields.length, 2);
+  assert.equal(after.events.filter(x => x.type === 'signed').length, 1);
+  assert.match(after.events.find(x => x.type === 'signed').detail, /recipient placed signature/);
+  const second = await f.verify(e.recipients[1]);
+  const next = (await f.call('GET', '/recipient', undefined, second)).body;
+  assert.equal(next.placementRequired, true); assert.equal(next.recipient.position, 1);
+  const placed = { recipient: 1, page: 1, x: 400, y: 400, w: 180, h: 70 };
+  assert.equal((await f.call('POST', '/recipient/sign', { version: 2, consent: true, signature, fields: [placed] }, second)).body.status, 'completed');
+  const final = (await f.call('GET', '/requests/' + e.id)).body;
+  assert.equal(final.fields.length, 3); assert.equal(final.version, 3);
+  const pdf = await PDFDocument.load((await f.call('GET', '/recipient/pdf', undefined, second)).body);
+  for (const page of pdf.getPages()) assert.ok(page.node.Resources().lookup(PDFName.of('XObject')).keys().length >= 1);
+  assert.equal(pdf.getPage(1).getRotation().angle, 90);
+  const empty = await f.create({ fields: [] }); assert.deepEqual(empty.fields, []);
+});
+
+test('mixed requests preserve assigned fields and validate later self-placement against prior signatures', async t => {
+  const f = await fixture(t), e = await f.create({ fields: [f.payload.fields[0]] });
+  const first = await f.verify(e.recipients[0]);
+  assert.equal((await f.call('GET', '/recipient', undefined, first)).body.placementRequired, false);
+  // Assigned recipients cannot move their signature by sending alternate coordinates.
+  await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature, fields: [{ ...f.payload.fields[0], x: 300 }] }, first);
+  const after = (await f.call('GET', '/requests/' + e.id)).body;
+  assert.equal(after.fields[0].x, f.payload.fields[0].x);
+  const second = await f.verify(e.recipients[1]);
+  assert.equal((await f.call('GET', '/recipient', undefined, second)).body.placementRequired, true);
+  assert.equal((await f.call('POST', '/recipient/sign', { version: 2, consent: true, signature, fields: [{ ...f.payload.fields[0], recipient: 1 }] }, second)).status, 400);
+  const done = await f.call('POST', '/recipient/sign', { version: 2, consent: true, signature, fields: [f.payload.fields[1]] }, second);
+  assert.equal(done.status, 200); assert.equal(done.body.status, 'completed');
+});
+
+test('optional fields reserve room for unassigned recipients within the existing 100-field bound', () => {
+  const pages = [{ width: 600, height: 800 }];
+  const fields = Array.from({ length: 100 }, (_, i) => ({ recipient: 0, page: 0, x: (i % 10) * 60, y: Math.floor(i / 10) * 35, w: 60, h: 35 }));
+  assert.throws(() => validateFields(fields, pages, 2, { requireEachRecipient: false }), /room/);
+  assert.equal(validateFields(fields.slice(0, 99), pages, 2, { requireEachRecipient: false }).length, 99);
+  assert.deepEqual(validateFields([], pages, 2, { requireEachRecipient: false }), []);
+  assert.throws(() => validateFields([...fields, fields[0]], pages, 1, { requireEachRecipient: false }), /100/);
+});
+
 test('wrong, reused, concurrent and expired mailbox codes cannot grant extra sessions', async t => {
   const f = await fixture(t), e = await f.create(), link = inviteToken(e.recipients[0]);
   await f.call('POST', '/recipient/code', {}, link);
@@ -116,7 +172,7 @@ test('cancellation and decline revoke signing and suppress future invitations', 
 
 test('malformed PDFs, assignment errors, overlap, missing consent, quotas and origins', async t => {
   const f = await fixture(t);
-  for (const change of [{ pdf: 'ZmFrZQ==' }, { fields: [] }, { fields: f.payload.fields.map(x => ({ ...x, recipient: 0 })) }, { consent: false }, { recipients: [{ name: 'A', email: 'a@example.com' }, { name: 'B', email: 'A@example.com' }] }, { expiresDays: 0 }, { fields: [{ ...f.payload.fields[0], x: 590 }, f.payload.fields[1]] }, { fields: [f.payload.fields[0], { ...f.payload.fields[0], recipient: 1 }] }]) assert.equal((await f.call('POST', '/requests', { ...f.payload, ...change })).status, 400);
+  for (const change of [{ pdf: 'ZmFrZQ==' }, { fields: 'invalid' }, { fields: [{ ...f.payload.fields[0], recipient: 2 }] }, { consent: false }, { recipients: [{ name: 'A', email: 'a@example.com' }, { name: 'B', email: 'A@example.com' }] }, { expiresDays: 0 }, { fields: [{ ...f.payload.fields[0], x: 590 }, f.payload.fields[1]] }, { fields: [f.payload.fields[0], { ...f.payload.fields[0], recipient: 1 }] }]) assert.equal((await f.call('POST', '/requests', { ...f.payload, ...change })).status, 400);
   assert.equal((await f.call('POST', '/requests', f.payload, null)).status, 401);
   assert.equal((await f.call('POST', '/requests', f.payload, f.staff, 'https://elsewhere.test')).status, 403);
   assert.equal(f.mailer.sent.length, 0);
@@ -182,9 +238,15 @@ test('crop/rotation geometry, certificate rejection and server stamping preserve
     assert.deepEqual(pages[0], rotation % 180 ? { width: 700, height: 500 } : { width: 500, height: 700 });
     const before = pagePlacer(p).at(0, 0);
     assert.deepEqual(before, rotation === 0 ? { x: 20, y: 730 } : rotation === 90 ? { x: 20, y: 30 } : rotation === 180 ? { x: 520, y: 30 } : { x: 520, y: 730 });
-    const result = await PDFDocument.load(await applySignature(input, signature, [{ page: 0, x: 50, y: 80, w: 180, h: 70 }], Date.now(), 'test'));
+    const result = await PDFDocument.load(await applySignature(input, signature, [{ page: 0, x: 50, y: 80, w: 180, h: 70 }], 'test'));
     assert.equal(result.getPage(0).getRotation().angle, rotation); assert.equal(result.getPage(0).getCropBox().x, 20);
     assert.equal(result.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length, 1);
+    const contents = result.getPage(0).node.Contents();
+    const streams = contents instanceof PDFArray ? Array.from({ length: contents.size() }, (_, i) => contents.lookup(i)) : [contents];
+    const operators = streams.filter(s => s instanceof PDFRawStream).map(s => Buffer.from(decodePDFRawStream(s).decode()).toString('latin1')).join('\n');
+    assert.match(operators, /\bDo\b/); // Signature image is present.
+    assert.doesNotMatch(operators, /\b(?:BT|Tj|TJ)\b/); // No visible date/text was added.
+    assert.equal(result.getSubject(), 'PDFDock signing request test');
   }
   const certified = await PDFDocument.create(); certified.addPage();
   certified.context.register(certified.context.obj({ ByteRange: [0, 1, 2, 3] }));
