@@ -1,64 +1,70 @@
 # Temporary Gmail sign-in during the FC mail outage
 
-The backend accepts an explicit list of temporary Gmail mailboxes in addition
-to its existing FC staff-address policy. The list is empty by default. Approval
-is exact: it does not include other Gmail accounts, dot variants or plus aliases.
-The frontend accepts Gmail syntax but the backend alone decides eligibility;
-the approved list is never embedded in the public browser bundle.
+At the owner's request, all @gmail.com accounts can sign in when the backend's
+`GMAIL_SIGNIN_ENABLED` switch is true. This replaces the earlier single-mailbox
+exception. It is false by default. FC staff-address and optional roster policies
+continue to apply to FC sign-ins; Gmail signup is separate from that roster.
+Other external domains and lookalike domains are not accepted for sender accounts.
 
-The owner approved `skinash41@gmail.com` for temporary access. On the auth service
-running this branch, set:
+On the auth service running this branch, set:
 
 ```ini
-TEMP_SIGNIN_EMAILS=skinash41@gmail.com
+GMAIL_SIGNIN_ENABLED=true
 MAIL_MODE=resend
 MAIL_FROM="PDFDock <signing@fcpdfdock.site>"
 ```
 
-Store `RESEND_API_KEY` securely in that backend's Railway variables. Keep
-`STAFF_EMAIL_DOMAIN=fc.gov.gh`, the existing `AUTH_SECRET`, and the existing
-database path. A verified Resend domain authorizes outgoing mail; it does not
-create an inbox for the sender address. Do not paste the key into chat or commit
-real environment files. With `MAIL_TEST_RECIPIENT=skinash41@gmail.com`, Resend
-sends remain restricted to that one inbox; other invitation recipients require
-deliberately clearing the test restriction after successful delivery testing.
+Store RESEND_API_KEY securely in that backend's Railway variables. Keep
+STAFF_EMAIL_DOMAIN=fc.gov.gh, the existing AUTH_SECRET, and database path.
+The verified Resend domain authorizes outgoing messages; it does not create an
+inbox for the sender address. Do not paste keys into chat or commit environment
+files. To deliver sign-in codes to all Gmail users, clear MAIL_TEST_RECIPIENT:
+that separate Resend test restriction otherwise limits sends to one inbox.
+First verify a labelled diagnostic to the approved test inbox before opening
+multi-inbox delivery. Only that test inbox is currently approved for agent-sent
+test mail; public signup does not authorize unsolicited messages.
 
-Deploy both frontend and auth to staging from the feature branch. In the sign-in
-screen choose **Staff sign-in** if demo access is selected, enter the approved
-Gmail address, and confirm the fresh emailed six-digit code. Codes still expire,
-are single use and have attempt/resend limits. No fixed demo code grants this
-account access. Only local synthetic/memory-mail tests have run until live
-delivery is separately verified.
+Deploy frontend and auth to staging from the feature branch. On the sign-in
+screen choose Staff sign-in if demo access is selected, enter a Gmail address,
+and confirm the fresh six-digit code sent to that same mailbox. Codes expire,
+are single use and retain existing resend/attempt/rate limits. The switch does
+not enable fixed demo codes in production. Entering another person's address
+does not grant access without the code delivered to that mailbox.
 
-This creates a separate account keyed by Gmail, not an alias of an existing FC
-account. It can send/manage its own signing requests when online signing is
-enabled. It receives no automatic department or QR administration permissions.
-FC-only rosters continue to apply to new FC staff sign-ins; the explicit Gmail
-exception is separately authorized by this variable.
+Gmail accounts can send/manage their own signing requests when online signing is
+enabled. No department, organizer or QR administration role is granted. Mailbox
+verification establishes mailbox access, not FC employment. Gmail identity is
+not accepted for staff-only meeting registration or verified FC staff attendance.
+It is a separate account, not an alias of an existing FC account. Document ownership
+and department membership do not move automatically. Monitor usage, provider
+quota and existing request/storage limits when enabling public sender signup.
 
 ## Remove access when FC email returns
 
 1. Download needed completed documents and activity records while Gmail access
-   is still enabled. Existing requests remain owned by the Gmail account.
-2. Clear `TEMP_SIGNIN_EMAILS` on auth and redeploy. New sign-ins, outstanding codes
-   and existing Gmail sender sessions are refused by the next request. No user
-   or document records are deleted, and no ownership transfer is automatic.
-3. Sign in with the official FC email. Retain Resend as the outgoing provider if
-   desired; sender transport and permitted sign-in addresses are independent.
+   is enabled. Existing requests remain owned by their Gmail accounts.
+2. Set GMAIL_SIGNIN_ENABLED=false and redeploy auth. New Gmail sign-ins,
+   outstanding codes and existing sender sessions are refused by the next API
+   request. Retained user rows cannot bypass the disabled switch. No user or
+   document records are deleted.
+3. Sign in with official FC email. Resend can remain the outgoing provider;
+   sender transport and permitted sign-in domains are independent.
 
-Invitation recipients still use their private invitation and mailbox verification;
-they do not need this staff-account exception. Removing temporary sender access
-does not cancel their already-issued signing requests. Cancel requests explicitly
-before disabling the sender if required.
+Invitation recipients still use their private invitation and mailbox verification
+without staff accounts. Disabling Gmail sender sign-in does not cancel already
+issued recipient invitations; cancel requests explicitly first if needed.
 
-## Verification
+The obsolete TEMP_SIGNIN_EMAILS variable has no effect in this version and
+should be removed. No Gmail account list is embedded in the frontend bundle.
 
-On 22 December 2026, the backend suite passed all 47 tests. The five added
-scenarios cover exact configuration and alias rejection, approved/unapproved
-mailboxes and blocked accounts, removal revoking pending codes and sessions,
-expiry/attempt limits, and a verified Gmail sender creating its own request
-without QR privileges. TypeScript and the production build also passed. A Brave
-walkthrough of the updated sign-in form reached the code-entry step against an
-isolated memory-mail service and database; no real email was sent. The disposable
-auth service was then stopped. Activation and live mailbox delivery still require
-the feature deployment and backend variables above.
+## Verification scope
+
+Automated tests use isolated databases and mocked email to check independent
+Gmail signup, exact domain rejection, FC roster enforcement, blocked accounts,
+code expiry/attempt limits, switch-off revocation and own-request creation without
+department privileges. Live inbox delivery and physical phones require separate
+acceptance tests; a passing automated suite does not establish either result.
+
+Latest verification on 22 December 2026: all 48 backend tests, TypeScript,
+production build and Compose configuration validation passed. The updated Gmail
+sign-in wording was inspected in Brave. No live email was sent by these checks.

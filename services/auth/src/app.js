@@ -27,8 +27,8 @@ const MAX_BODY_BYTES = 16 * 1024;
 export const createApp = ({ config, store, mailer, now = () => Date.now() }) => {
   const { q } = store;
   const allowlist = createAllowlist(config.allowlistFile);
-  const emailProblem = email => validateSignInEmail(email, config.emailDomain, config.temporarySignInEmails);
-  const temporaryEmail = email => config.temporarySignInEmails?.includes(email) === true;
+  const emailProblem = email => validateSignInEmail(email, config.emailDomain, config.gmailSignInEnabled);
+  const gmailEmail = email => config.gmailSignInEnabled === true && email.endsWith("@gmail.com");
   const ipHits = new Map(); // ip -> [timestamps], in memory only, for rate limiting
   const secret = config.secret || "dev-only-secret-do-not-use-in-production";
 
@@ -148,7 +148,7 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
     if (existing && existing.status !== "active") {
       return fail(res, 403, "account_disabled", "This address has been blocked from PDFDock. Contact the MIS/IT unit.");
     }
-    if (!existing && !temporaryEmail(email) && !allowlist.has(email)) {
+    if (!existing && !gmailEmail(email) && !allowlist.has(email)) {
       return fail(res, 403, "not_on_staff_list", "This address isn't on the PDFDock staff list yet. Contact the MIS/IT unit.", { field: "email" });
     }
 
@@ -185,14 +185,14 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
     const code = String(body.code ?? "").replace(/\D/g, "");
     if (!email || code.length !== 6) return fail(res, 400, "invalid_code", "Enter the 6-digit code from the email.", { field: "code" });
 
-    // Recheck eligibility: removing the temporary exception must also stop
+    // Recheck eligibility: disabling Gmail sign-in must also stop
     // pending codes, not just future code requests and existing sessions.
     const emailError = emailProblem(email);
     if (emailError) {
       q.deleteCode.run(email);
       return fail(res, 400, "invalid_email", emailError, { field: "email" });
     }
-    if (!q.getUser.get(email) && !temporaryEmail(email) && !allowlist.has(email)) {
+    if (!q.getUser.get(email) && !gmailEmail(email) && !allowlist.has(email)) {
       q.deleteCode.run(email);
       return fail(res, 403, "not_on_staff_list", "This address isn't on the PDFDock staff list yet. Contact the MIS/IT unit.", { field: "email" });
     }

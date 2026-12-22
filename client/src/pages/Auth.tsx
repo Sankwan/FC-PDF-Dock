@@ -15,8 +15,8 @@ const emailProblem = (email: string): string | null => {
   if (!e) return "Enter your official email address.";
   if (!e.includes("@")) return `Enter your full address, like firstname.lastname@${domain}.`;
   const at = e.lastIndexOf("@");
-  // The API owns the exact temporary-mailbox allowlist. Do not publish it in
-  // the browser bundle or treat this syntax check as permission to sign in.
+  // The API controls whether Gmail sign-in is enabled. This syntax check
+  // never grants a session; each mailbox must verify its own emailed code.
   if (e.length <= 120 && /^[a-z0-9]+(?:[.+][a-z0-9]+)*@gmail\.com$/.test(e)) return null;
   if (e.slice(at + 1) !== domain) return `Use your official @${domain} address.`;
   if (!/^[a-z]+(?:-[a-z]+)*(?:\.[a-z]+(?:-[a-z]+)*)+\d{0,3}$/.test(e.slice(0, at))) return `Use the firstname.lastname@${domain} format.`;
@@ -160,7 +160,7 @@ const AuthPage = ({ fromLink = false, returnTo = "/", staffOnly = false }: { fro
         <WorkflowPreview />
         <section id="sign-in-form" tabIndex={-1} className="auth-form-section" aria-labelledby="sign-in-title">
           <h2 id="sign-in-title">Welcome to {brand.name}.</h2>
-          <p className="auth-form-intro">{demo ? "Take the tools for a test run. No staff account needed." : "Use your official email or a temporary Gmail address approved by ICT. We’ll send you a code."}</p>
+          <p className="auth-form-intro">{demo ? "Take the tools for a test run. No staff account needed." : "Use your official email or Gmail address. We’ll send you a code."}</p>
           {features.demoMode && !staffOnly && <div className="auth-modes" role="group" aria-label="Choose access type">
             <button type="button" aria-pressed={demo} disabled={busy} onClick={() => switchMode("demo")}>Demo access</button>
             <button type="button" aria-pressed={!demo} disabled={busy} onClick={() => switchMode("staff")}>Staff sign-in</button>

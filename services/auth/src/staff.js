@@ -11,17 +11,11 @@ const ROLE_PREFIXES = new Set([
 
 export const normaliseEmail = (raw) => String(raw ?? "").trim().toLowerCase();
 
-// Exact mailbox exceptions during the FC mail outage. No domain-wide grants,
-// alias folding or wildcard matching. Invalid configuration prevents startup.
+// Temporary public Gmail sign-in during the FC mail outage. Domain matching
+// is exact; mailbox ownership still requires the normal one-time email code.
 const isGmail = (email) => email.length <= 120 && /^[a-z0-9]+(?:[.+][a-z0-9]+)*@gmail\.com$/.test(email);
-export const parseTemporarySignInEmails = (raw = "") => {
-  const emails = [...new Set(String(raw).split(",").map(normaliseEmail).filter(Boolean))];
-  if (emails.some(email => !isGmail(email))) throw new Error("TEMP_SIGNIN_EMAILS must contain exact Gmail addresses separated by commas, or be empty.");
-  return emails;
-};
-
-export const validateSignInEmail = (email, domain, temporaryEmails = []) =>
-  isGmail(email) && temporaryEmails.includes(email) ? null : validateStaffEmail(email, domain);
+export const validateSignInEmail = (email, domain, gmailEnabled = false) =>
+  gmailEnabled === true && isGmail(email) ? null : validateStaffEmail(email, domain);
 
 /**
  * Staff addresses follow firstname.lastname@fc.gov.gh. We also accept a

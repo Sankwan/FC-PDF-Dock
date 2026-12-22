@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { namesFromEmail } from "./staff.js";
+import { namesFromEmail, validateStaffEmail } from "./staff.js";
 const random = () => crypto.randomBytes(24).toString("base64url");
 const problem = (status, message) => {
   throw Object.assign(new Error(message), { status });
@@ -460,7 +460,7 @@ export function createCentre({
         keys(body, ["values", "idempotency_key", "pin"]);
         object(body.values);
         const session = currentSession(req);
-        const staff = !isDemo(session) ? session.email : null;
+        const staff = !isDemo(session) && !validateStaffEmail(session.email, config.emailDomain || "fc.gov.gh") ? session.email : null;
         if (row.audience === "staff" && !staff)
           problem(401, "Sign in with your official staff email to register.");
         if (!/^[A-Za-z0-9_-]{16,80}$/.test(body.idempotency_key || ""))

@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useRoute } from "wouter";
-import { brand } from "@/brand";
+import { brand, features } from "@/brand";
 import { useAuth } from "@/context/Auth";
 import AuthPage from "@/pages/Auth";
 import { Button } from "@/components/ui/button";
@@ -78,9 +78,10 @@ export default function MeetingRegistration() {
       setBusy(false);
     }
   };
+  const officialStaff = user && !isDemo && user.email.endsWith("@" + features.staffEmailDomain);
   const staffRequired =
     meeting?.audience === "staff" &&
-    (!user || isDemo || status !== "signed-in");
+    (!officialStaff || status !== "signed-in");
   if (login && staffRequired)
     return (
       <>
@@ -164,7 +165,7 @@ export default function MeetingRegistration() {
                     ? "Check in"
                     : "Register for this meeting"}
                 </h2>
-                {user && !isDemo && (
+                {officialStaff && (
                   <p className="break-all text-sm">
                     Verified staff account: {user.email}
                   </p>

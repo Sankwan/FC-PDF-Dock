@@ -5,7 +5,7 @@ import { PDFDocument } from 'pdf-lib';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
 import { createMailer } from '../src/mailer.js';
-import { parseTemporarySignInEmails, validateSignInEmail } from '../src/staff.js';
+import { validateSignInEmail } from '../src/staff.js';
 
 const EMAIL = 'temporary.owner@gmail.com', ORIGIN = 'http://pdfdock.test';
 async function fixture(t, overrides = {}) {
@@ -13,7 +13,7 @@ async function fixture(t, overrides = {}) {
   const store = openDb(':memory:'), mailer = createMailer({ mode: 'memory' });
   const config = {
     publicUrl: ORIGIN, emailDomain: 'fc.gov.gh', allowlistFile: '',
-    temporarySignInEmails: [EMAIL], secret: 'temporary-access-test-'.repeat(3),
+    gmailSignInEnabled: true, secret: 'temporary-access-test-'.repeat(3),
     codeTtlMinutes: 10, codeMaxAttempts: 5, codeResendSeconds: 60,
     codesPerEmailPerHour: 5, requestsPerIpPerHour: 1000, sessionDays: 30,
     cookieSecure: false, cookieName: 'pdfdock_session', trustProxy: false,
@@ -39,30 +39,34 @@ async function fixture(t, overrides = {}) {
   return { config, store, mailer, call, request, code, verify, advance: ms => { clock += ms; } };
 }
 
-test('temporary configuration is exact, normalized, disabled by default and rejects wildcard/domain grants', () => {
-  assert.deepEqual(parseTemporarySignInEmails(), []);
-  assert.deepEqual(parseTemporarySignInEmails(' Temporary.Owner@GMAIL.COM,temporary.owner@gmail.com, '), [EMAIL]);
-  for (const raw of ['*@gmail.com', 'gmail.com', 'other@example.com', 'owner@gmail.com.evil.test', 'owner@@gmail.com', 'owner@gmail.com\nother@gmail.com']) {
-    assert.throws(() => parseTemporarySignInEmails(raw), /TEMP_SIGNIN_EMAILS/);
-  }
+test('Gmail is opt-in, accepts independent mailboxes and rejects malformed or lookalike domains', () => {
   assert.ok(validateSignInEmail(EMAIL, 'fc.gov.gh'));
-  assert.equal(validateSignInEmail(EMAIL, 'fc.gov.gh', [EMAIL]), null);
-  assert.ok(validateSignInEmail('temporaryowner@gmail.com', 'fc.gov.gh', [EMAIL]));
-  assert.ok(validateSignInEmail('temporary.owner+alias@gmail.com', 'fc.gov.gh', [EMAIL]));
+  assert.ok(validateSignInEmail(EMAIL, 'fc.gov.gh', false));
+  assert.ok(validateSignInEmail(EMAIL, 'fc.gov.gh', 'true'));
+  for (const email of ['*@gmail.com', 'gmail.com', 'other@example.com', 'owner@gmail.com.evil.test', 'owner@@gmail.com', 'owner@gmail.com\nother@gmail.com']) {
+    assert.ok(validateSignInEmail(email, 'fc.gov.gh', true));
+  }
+  for (const email of [EMAIL, 'anotherperson99@gmail.com', 'temporary.owner+alias@gmail.com']) {
+    assert.equal(validateSignInEmail(email, 'fc.gov.gh', true), null);
+  }
 });
 
-test('only the approved Gmail can request a real code; FC rules and blocked accounts remain enforced', async t => {
-  // The explicit exception works without an HR roster entry; it cannot open
-  // other Gmail addresses or bypass the FC roster policy.
+test('all Gmail mailboxes can request their own codes; FC roster rules and blocked accounts remain enforced', async t => {
+  // Gmail signup does not need an FC roster entry or grant QR privileges.
   const f = await fixture(t, { allowlistFile: '/nonexistent/pdfdock-test-staff-list' });
-  for (const email of ['stranger@gmail.com', 'temporaryowner@gmail.com', 'temporary.owner+alias@gmail.com', 'temporary.owner@gmail.com.evil.test']) {
+  for (const email of ['stranger@example.com', 'temporary.owner@gmail.com.evil.test', 'owner@@gmail.com']) {
     assert.equal((await f.request(email)).status, 400);
   }
   assert.equal((await f.request('new.person@fc.gov.gh')).status, 403);
   assert.equal(f.mailer.sent.length, 0);
+  for (const email of ['anotherperson99@gmail.com', 'third.person@gmail.com']) {
+    assert.equal((await f.request(email)).status, 200);
+    assert.equal(f.mailer.sent.at(-1).to, email);
+    assert.equal((await f.verify(email)).status, 200);
+  }
   assert.equal((await f.request(' Temporary.Owner@GMAIL.COM ')).status, 200);
-  assert.equal(f.mailer.sent.length, 1);
-  assert.equal(f.mailer.sent[0].to, EMAIL);
+  assert.equal(f.mailer.sent.length, 3);
+  assert.equal(f.mailer.sent.at(-1).to, EMAIL);
   assert.equal(f.store.q.getUser.get(EMAIL), undefined);
   assert.equal((await f.request(EMAIL)).status, 429);
   assert.equal((await f.verify(EMAIL, f.code() === '000000' ? '111111' : '000000')).status, 400);
@@ -78,7 +82,7 @@ test('only the approved Gmail can request a real code; FC rules and blocked acco
   assert.equal((await f.request(EMAIL)).status, 403);
 });
 
-test('removing Gmail exception revokes pending codes, existing sessions and online sender access', async t => {
+test('disabling Gmail sign-in revokes pending codes, existing sessions and online sender access', async t => {
   const f = await fixture(t);
   await f.request(EMAIL);
   const login = await f.verify();
@@ -86,7 +90,7 @@ test('removing Gmail exception revokes pending codes, existing sessions and onli
   f.advance(61000);
   await f.request(EMAIL);
   const pending = f.code();
-  f.config.temporarySignInEmails = [];
+  f.config.gmailSignInEnabled = false;
   assert.equal((await f.request(EMAIL)).status, 400);
   assert.equal((await f.verify(EMAIL, pending)).status, 400);
   assert.equal(f.store.q.getCode.get(EMAIL), undefined);
@@ -130,4 +134,26 @@ test('verified temporary Gmail can create its own signing request without depart
   assert.equal(f.store.db.prepare('SELECT owner FROM signing_envelopes WHERE id=?').get(result.body.id).owner, EMAIL);
   const access = await f.call('/api/centre/access', undefined, login.cookie);
   assert.deepEqual(access.body.memberships, []);
+});
+
+test('Gmail mailbox verification cannot become official staff registration or verified staff attendance', async t => {
+  const f = await fixture(t);
+  await f.request(EMAIL);
+  const login = await f.verify();
+  const now = Date.parse('2026-12-22T10:00:00Z'), token = 'a'.repeat(32);
+  f.store.db.prepare('INSERT INTO departments VALUES(?,?)').run('test', 'Test department');
+  f.store.db.prepare('INSERT INTO meetings VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+    'test-meeting', 'test', 'organizer.person@fc.gov.gh', token, 'Test meeting', '', 'Test venue',
+    now, now + 3600000, now - 60000, now + 3600000, 'staff', 'registration', null, 'open',
+    JSON.stringify([{ key: 'name', label: 'Name', type: 'text', required: true, options: [] }]), now, now,
+  );
+  const path = '/api/centre/public/meetings/' + token + '/registrations';
+  const payload = { values: { name: 'Test guest' }, idempotency_key: 'gmail-guest-submission-key' };
+  assert.equal((await f.call(path, payload, login.cookie)).status, 401);
+  f.store.db.prepare("UPDATE meetings SET audience='guests',mode='checkin' WHERE id='test-meeting'").run();
+  const result = await f.call(path, payload, login.cookie);
+  assert.equal(result.status, 201, JSON.stringify(result.body));
+  const row = f.store.db.prepare('SELECT staff_email,attendance FROM registrations').get();
+  assert.equal(row.staff_email, null);
+  assert.equal(row.attendance, 'unverified');
 });
