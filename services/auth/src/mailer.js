@@ -1,3 +1,5 @@
+import { createResendMailer } from "./resend-mailer.js";
+
 // Sends the sign-in code email. Plain, image-free HTML so it renders the
 // same in Outlook, Gmail and phone mail apps, and never loads remote images
 // (which would tell a third party when the email was opened).
@@ -51,6 +53,8 @@ export const buildCodeEmail = ({ firstName, code, link, ttlMinutes, appName }) =
 };
 
 export const createMailer = (mailConfig) => {
+  if (mailConfig.mode === "resend") return createResendMailer(mailConfig);
+  if (!["smtp", "memory", "console"].includes(mailConfig.mode)) throw new Error("Unsupported MAIL_MODE. Use smtp or resend for live delivery.");
   const sent = [];
 
   if (mailConfig.mode === "memory") {
@@ -70,6 +74,9 @@ export const createMailer = (mailConfig) => {
   const transport = () => {
     transportPromise ??= import("nodemailer").then(({ default: nodemailer }) =>
       nodemailer.createTransport({
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 20000,
         host: mailConfig.smtp.host,
         port: mailConfig.smtp.port,
         secure: mailConfig.smtp.secure,
@@ -82,9 +89,11 @@ export const createMailer = (mailConfig) => {
 
   return {
     sent,
+    verify: async () => (await transport()).verify(),
+    close: async () => { if (transportPromise) (await transportPromise).close(); },
     send: async (msg) => {
       const t = await transport();
-      await t.sendMail({ from: mailConfig.from, ...msg });
+      return await t.sendMail({ from: mailConfig.from, ...msg });
     },
   };
 };

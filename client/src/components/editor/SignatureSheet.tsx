@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Check, PenLine, Trash2, Type, Undo2, X } from "lucide-react";
+import { Camera, Check, PenLine, Trash2, Type, Undo2, X, Smartphone } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import PhoneCapture from "./PhoneCapture";
 import { imageCanvas } from "@/lib/addons/images";
 
 export interface Signature { dataUrl: string; aspect: number }
@@ -67,7 +68,7 @@ const liftInk = (source: HTMLCanvasElement, ink: string): HTMLCanvasElement => {
   return c;
 };
 
-const DrawPad = ({ ink, onChange }: { ink: string; onChange: (sig: Signature | null) => void }) => {
+export const DrawPad = ({ ink, onChange }: { ink: string; onChange: (sig: Signature | null) => void }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<{ x: number; y: number }[][]>([]);
   const drawing = useRef(false);
@@ -208,8 +209,8 @@ const PhotoPad = ({ ink, onChange }: { ink: string; onChange: (sig: Signature | 
 };
 
 /** Draw, type or photograph a signature. Works as a bottom sheet on phones. */
-const SignatureSheet = ({ open, onOpenChange, onPlace }: { open: boolean; onOpenChange: (open: boolean) => void; onPlace: (sig: Signature) => void }) => {
-  const [tab, setTab] = useState<"draw" | "type" | "photo">("draw");
+const SignatureSheet = ({ open, onOpenChange, onPlace, allowPhone = true, accessToken, actionLabel = "Place signature" }: { open: boolean; onOpenChange: (open: boolean) => void; onPlace: (sig: Signature) => void; allowPhone?: boolean; accessToken?: string; actionLabel?: string }) => {
+  const [tab, setTab] = useState<"draw" | "type" | "photo" | "phone">("draw");
   const [ink, setInk] = useState(INKS[0]);
   const [sig, setSig] = useState<Signature | null>(null);
   const [saved, setSaved] = useState<Signature[]>([]);
@@ -227,6 +228,7 @@ const SignatureSheet = ({ open, onOpenChange, onPlace }: { open: boolean; onOpen
     { id: "draw" as const, label: "Draw", Icon: PenLine },
     { id: "type" as const, label: "Type", Icon: Type },
     { id: "photo" as const, label: "Photo", Icon: Camera },
+    ...(allowPhone ? [{ id: "phone" as const, label: "Phone", Icon: Smartphone }] : []),
   ];
 
   return (
@@ -238,7 +240,7 @@ const SignatureSheet = ({ open, onOpenChange, onPlace }: { open: boolean; onOpen
         <div className="px-5 pb-2 pt-5">
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
           <DialogTitle className="text-base">Add your signature</DialogTitle>
-          <DialogDescription className="mt-0.5 text-xs">It stays on this device. Nothing is uploaded.</DialogDescription>
+          <DialogDescription className="mt-0.5 text-xs">{tab === "phone" ? "Draw on your phone and preview it here before placing." : "Draw, type or use a photo. Save a signature here only if this is your own device."}</DialogDescription>
         </div>
 
         {saved.length > 0 && (
@@ -261,7 +263,7 @@ const SignatureSheet = ({ open, onOpenChange, onPlace }: { open: boolean; onOpen
         )}
 
         <div className="px-5">
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="tablist">
+          <div className={`grid ${allowPhone ? "grid-cols-4" : "grid-cols-3"} gap-1 rounded-xl bg-muted p-1`} role="tablist">
             {tabs.map(({ id, label, Icon }) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setSig(null); }}
                 className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold ${tab === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
@@ -275,6 +277,7 @@ const SignatureSheet = ({ open, onOpenChange, onPlace }: { open: boolean; onOpen
           {tab === "draw" && <DrawPad ink={ink} onChange={setSig} />}
           {tab === "type" && <TypePad ink={ink} onChange={setSig} />}
           {tab === "photo" && <PhotoPad ink={ink} onChange={setSig} />}
+          {tab === "phone" && (sig ? <div className="space-y-3"><img src={sig.dataUrl} alt="Signature received from your phone" className="mx-auto max-h-36 max-w-full rounded-lg bg-white p-3" /><p role="status" className="text-sm text-brand">Received. Check your signature before continuing.</p><button type="button" className="min-h-11 text-sm underline" onClick={() => setSig(null)}>Draw again on phone</button></div> : <PhoneCapture onReceive={setSig} accessToken={accessToken} />)}
         </div>
 
         <div className="space-y-3 border-t border-border px-5 py-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
@@ -297,7 +300,7 @@ const SignatureSheet = ({ open, onOpenChange, onPlace }: { open: boolean; onOpen
             <button type="button" onClick={() => onOpenChange(false)} className="h-12 rounded-xl border border-border text-sm font-semibold">Cancel</button>
             <button type="button" disabled={!sig} onClick={() => sig && place(sig)}
               className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand text-sm font-semibold text-white disabled:opacity-40">
-              <Check size={17} /> Place signature
+              <Check size={17} /> {actionLabel}
             </button>
           </div>
           {remember && <p className="text-xs text-muted-foreground">Only on this browser. Don't save on a shared computer.</p>}

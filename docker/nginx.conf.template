@@ -64,6 +64,59 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # Signing APIs carry private PDFs and tokens; never cache or log them.
+    location ^~ /api/signing/ {
+        client_max_body_size 23m;
+        proxy_pass $auth_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+        access_log off;
+    }
+    # Recipient and pairing pages must work without a staff session.
+    location ^~ /signing/ {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        access_log off;
+        try_files /index.html =404;
+    }
+
+    location ^~ /api/centre/ {
+        client_max_body_size 16k;
+        proxy_pass $auth_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_hide_header X-Powered-By;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+        access_log off;
+    }
+
+    location ^~ /q/ {
+        client_max_body_size 16k;
+        proxy_pass $auth_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_hide_header X-Powered-By;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+        access_log off;
+    }
+
+    # Public registration is deliberately reachable without a staff session.
+    location ^~ /register/ {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        add_header Referrer-Policy "no-referrer" always;
+        access_log off;
+        try_files /index.html =404;
+    }
+
     # The service worker and PWA manifest must always be revalidated —
     # caching them lets a stale worker keep serving an old build forever.
     location = /sw.js {

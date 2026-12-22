@@ -11,7 +11,10 @@ if (config.demo) console.warn(`[config] Demo login on: ${config.demo.email} alwa
 
 const store = openDb(config.dbFile);
 const mailer = createMailer(config.mail);
-const server = http.createServer(createApp({ config, store, mailer }));
+const app = createApp({ config, store, mailer });
+const server = http.createServer(app);
+app.maintenance().catch(() => console.error("[signing] maintenance failed"));
+setInterval(() => app.maintenance().catch(() => console.error("[signing] maintenance failed")), 30000).unref();
 
 store.prune();
 setInterval(store.prune, 15 * 60_000).unref();

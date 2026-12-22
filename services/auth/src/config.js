@@ -18,6 +18,17 @@ export const config = {
   // any correctly formatted @fc.gov.gh address.
   allowlistFile: process.env.STAFF_ALLOWLIST_FILE || "",
 
+  qrBaseUrl: (process.env.QR_BASE_URL || process.env.PUBLIC_URL || "http://localhost:5173").replace(/\/$/, ""),
+  qrAllowedHosts: (process.env.QR_ALLOWED_HOSTS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean),
+  qrPrivacyContact: process.env.QR_PRIVACY_CONTACT || "emmanuel.osiakwan@fc.gov.gh",
+  qrRetentionDays: int(process.env.QR_RETENTION_DAYS, 0),
+  qrResolverPerMinute: int(process.env.QR_RESOLVER_PER_MINUTE, 600),
+  qrSubmissionsPerHour: int(process.env.QR_SUBMISSIONS_PER_HOUR, 1200),
+
+  signingEnabled: bool(process.env.SIGNING_ENABLED, false),
+  signingRetentionDays: int(process.env.SIGNING_RETENTION_DAYS, 30),
+  signingStorageMB: int(process.env.SIGNING_STORAGE_MB, 1024),
+
   dbFile: process.env.DB_FILE || "./data/auth.sqlite",
 
   // Secret used to hash sign-in codes and session tokens. Required in
@@ -55,6 +66,8 @@ export const config = {
     // "smtp" sends real email; "console" prints the code to the log (local
     // development only); "memory" keeps messages for the test suite.
     mode: process.env.MAIL_MODE || "smtp",
+    resendApiKey: process.env.RESEND_API_KEY || "",
+    testRecipient: (process.env.MAIL_TEST_RECIPIENT || "").trim().toLowerCase(),
     from: process.env.MAIL_FROM || "PDFDock <no-reply@fc.gov.gh>",
     smtp: {
       host: process.env.SMTP_HOST || "",
@@ -70,6 +83,11 @@ export const assertProductionConfig = () => {
   const problems = [];
   if (!config.secret || config.secret.length < 32) problems.push("AUTH_SECRET must be set (at least 32 characters).");
   if (config.mail.mode === "smtp" && !config.mail.smtp.host) problems.push("SMTP_HOST must be set when MAIL_MODE=smtp.");
+  if (!["smtp", "resend", "console", "memory"].includes(config.mail.mode)) problems.push("MAIL_MODE must be smtp, resend, console or memory.");
+  if (config.mail.mode === "resend" && !config.mail.resendApiKey) problems.push("RESEND_API_KEY must be set when MAIL_MODE=resend.");
+  if (config.signingEnabled && !["smtp", "resend"].includes(config.mail.mode)) problems.push("Online signing requires MAIL_MODE=smtp or resend in production; console/memory mail is for local tests only.");
+  if (config.signingEnabled && !config.publicUrl.startsWith("https://")) problems.push("PUBLIC_URL must use HTTPS for online signing.");
+  if (![config.signingRetentionDays, config.signingStorageMB].every(n => Number.isInteger(n) && n >= 1)) problems.push("Signing retention and storage limits must be positive integers.");
   if (problems.length) {
     for (const p of problems) console.error(`[config] ${p}`);
     process.exit(1);

@@ -2,7 +2,7 @@
 
 Document tools for Forestry Commission (Ghana) staff. Every tool except PDF
 to Word runs inside the staff member's own browser: files are opened,
-changed and saved on their device and never uploaded. It installs as an app
+changed and saved on their device. Optional online signing uploads a PDF only when the sender confirms a signing request. It installs as an app
 on supported Windows, Mac, Android and iPhone browsers. Local tools work offline after their required assets have been downloaded.
 
 Staff sign in with their official `firstname.lastname@fc.gov.gh` address and
@@ -20,10 +20,10 @@ kept for the account; the app does not record a tool-use history. The scanner st
 | | **Headers & footers**: left/centre/right text at the top and bottom with page number, total pages, date and file name; reference numbers (start at any number, 0001 style); skip or don't count a cover page; warns when it would print over the page's own text; live preview | device |
 | | **Compare PDFs**: word-by-word changes between two versions, highlighted on both pages, number and "not" changes flagged; save highlighted copies | device |
 | | **Edit PDF**: tap existing text to retype it (the original is painted over), add text, signatures, ticks, crosses, dates, stamps, shapes, pen and highlighter; undo/redo; unfinished work is kept on the device for 24 hours | device |
-| | **Sign PDF**: draw, type or photograph a signature (paper removed automatically) and place it; it snaps to a "Signature:" line when there is one; records the signing time, and **Check a signed PDF** shows whether the pages or the recorded time were changed afterwards (an everyday change check, not proof of who signed) | device |
+| | **Sign PDF**: draw, type or photograph a signature (paper removed automatically) and place it; it snaps to a "Signature:" line when there is one; optionally capture via phone or invite sequential email signers; local signing records the signing time, and **Check a signed PDF** shows whether the pages or the recorded time were changed afterwards (an everyday change check, not proof of who signed) | self-sign: device; phone capture/email requests: staff service |
 | | **Fill in forms**: type into a PDF form's own fields, tick boxes, radio buttons and dropdowns, as a phone-friendly list or on the page; lock the answers in (flatten) or keep it fillable; forms without fields are sent to Edit PDF | device |
 | | **Redact PDF**: finds Ghana Card, phone, email, SSNIT and account numbers and names, or draw boxes; removes them permanently and then verifies nothing is left | device |
-| | **QR codes**: create PNG codes or read their text from an image | device |
+| | **QR Code Centre**: static PNG/SVG, image reader, departmental meetings/attendance and reusable links | static/reader: device; meetings/dynamic: auth service + durable SQLite |
 | | **Protect PDF**: password to open, and/or restrict printing, copying and editing | device |
 | Organise | **Merge** (page count per file; arrange individual pages in Organise before merging), **Organise pages** (reorder, rotate, delete, duplicate, extract, blank pages), **Remove blank pages** (finds empty pages from double-sided scans, ignoring show-through and dust; review, then remove) | device |
 | | **Split PDF**: tap pages to pick them, type ranges ("1-3, 7, 12-"), every N pages, or by file size; lists the files it will make first; save all as one ZIP | device |
@@ -257,7 +257,7 @@ failures fall back to the current session.
 first time the tool is used or via "Download tools for offline use"). Complex
 documents may render with lower fidelity than Word itself.
 
-## Verifying files never leave the device
+## Verifying processing boundaries
 
 - The production security policy (`deploy/headoffice/security-headers.conf`)
   sets `connect-src 'self'`: the browser refuses network requests to any
@@ -266,8 +266,8 @@ documents may render with lower fidelity than Word itself.
   site's own address (engines under `/tesseract`, `/qpdf`, `/opencv`,
   `/assets`). The app loads no fonts, scripts or analytics from anywhere
   else.
-- Airplane mode after installing and downloading the engines: every tool
-  except PDF to Word keeps working.
+- Airplane mode after installing and downloading required engines: local document tools keep working. Staff sign-in, online signing and QR management need connectivity.
+- Same-origin requests do not imply local processing: `/api/signing` intentionally accepts temporary signature captures and signing-request PDFs after an explicit action.
 
 ## Licence
 
@@ -277,8 +277,7 @@ MIT (see `LICENSE`). Third-party components and their licences are listed in
 
 ## Local add-ons from the v2 review
 
-The add-ons keep the existing FC interface and authentication gate. They do not
-introduce an upload API, document database, external AI calls or a server queue.
+The local add-ons keep the existing FC interface and authentication gate. The optional signing workflow described below adds a document upload API, document storage and a notification queue to the staff service.
 
 - QR tools generate and read QR codes, not general 1D barcodes. Decoded links are
   displayed as text and are never opened automatically. Input text is limited to
@@ -294,3 +293,48 @@ introduce an upload API, document database, external AI calls or a server queue.
   installed PWA cache. Neither requires a CDN. Install/update the app online
   before expecting new tools to work offline.
 
+
+## QR Code Centre
+
+The QR Code Centre extends the existing local generator and image reader with
+department-scoped meeting registration, stable meeting QR links, attendance
+corrections, CSV/Excel/PDF exports and managed dynamic destinations with history
+and daily aggregate visits. New server-backed features require a real staff
+session and explicitly assigned department permissions; demo users keep local QR
+access. Guest-enabled registration pages and dynamic redirects are public.
+
+See [implementation, configuration, migration and staging rollout](docs/qr-code-centre.md).
+The existing auth database must be on a durable volume. No production deployment
+or migration has been performed by the implementation task.
+
+
+## Phone capture and email signing requests
+
+Sign PDF now separates **I'm the only signer** from **Other people will sign**. Self-signing keeps Draw/Type/Photo and saved signatures. Phone capture adds a five-minute QR/link pairing and returns only the signature to the desktop for preview and placement. The PDF stays local for this capture.
+
+Other-people signing supports one PDF up to 15 MB/200 pages, up to ten sequential recipients, assigned signature/date boxes, a review step with explicit upload consent, email-code verification without a staff account, decline, cancellation, reminders, final downloads and a downloadable activity record. A signed editor result can start a request, preserving the existing visible signature. Existing certificate-signed PDFs are refused to avoid invalidating their signatures.
+
+The staff service stores request PDFs, recipient addresses and activity on its SQLite volume. Notification jobs retry after SMTP failures and process restarts. “SMTP accepted” is not inbox delivery. Successful signing is committed independently of email delivery. Creation and signing retries do not duplicate documents or signatures. The activity record is not a certified identity check, PAdES signature or trusted timestamp.
+
+Online signing is **off by default**. In `services/auth/.env` (or the deployment service variables), configure:
+
+```ini
+SIGNING_ENABLED=true
+SIGNING_RETENTION_DAYS=30
+SIGNING_STORAGE_MB=1024
+PUBLIC_URL=https://your-public-pdfdock-address
+MAIL_MODE=smtp
+```
+
+Production startup requires SMTP or Resend mail mode and an HTTPS public URL when signing is enabled. Use the existing `SMTP_*`, `MAIL_FROM`, `AUTH_SECRET` and durable `DB_FILE` settings. Migrations are additive at startup (`npm run migrate` is also available). Both nginx templates and Vite proxy `/api/signing/` to the staff service; `/signing/phone` and `/signing/receive` are public screens with token/code checks in the API. Enable the service and deploy the frontend together. A static demo site cannot send requests; real staff authentication is enforced by the API even if the frontend login gate is disabled.
+
+Requests are logically deleted automatically after the configured retention period following completion, cancellation, decline or expiry. Backups/WAL/storage snapshots need their own retention and protection. Phone captures are deleted on collection, cancellation or expiry (maintenance runs every 30 seconds). The database is not encrypted by this feature. Run one staff-service process against this SQLite volume; its notification worker assumes a single process. SMTP can accept a message immediately before a crash, so retrying that message may produce a duplicate email; signing itself remains idempotent.
+
+Analysis, scope and rollout checks: [signing workflows](docs/signing-workflows.md). Before production use, verify public HTTPS reachability from external phones, real SMTP inbox delivery, storage/backups, organizational retention and physical iOS/Android behaviour. Local implementation is not a deployment claim.
+
+
+### Dedicated Resend test sender
+
+`MAIL_MODE=resend` sends through the HTTPS API, supported on Railway plans that block SMTP. It requires `RESEND_API_KEY` and an authorized `MAIL_FROM`. The optional `MAIL_TEST_RECIPIENT` restricts Resend sends to one test inbox without redirecting other people's codes. A test-domain sender can reach only the Resend account's own email; sending to others requires a verified domain. See [account setup and local test steps](docs/resend-test-sender.md).
+
+`check:mail` verifies SMTP connections, but for Resend its default run checks local configuration only. An explicitly requested `--send-test --to` sends one diagnostic; provider acceptance is not inbox delivery. Provider secrets stay on the server. Live email status uses “Mail service accepted” for either transport.

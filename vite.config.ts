@@ -70,7 +70,7 @@ export default defineConfig(({ mode }) => {
           // These folders' own JS glue would otherwise match "js" above.
           globIgnores: ["**/tesseract/**", "**/opencv/**", "**/ort/**", "**/models/**", "**/kokoroWorker-*.js", "**/fc/fc-logo-src.jpg"],
           // API routes must never receive the offline HTML fallback.
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/signing\//, /^\/api\//, /^\/q\//, /^\/register\//, /^\/meetings(?:\/|$)/, /^\/qr-codes\/dynamic/],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
             {
@@ -139,6 +139,9 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         "/api/auth": { target: devAuthTarget },
+        "/api/centre": { target: devAuthTarget },
+        "/api/signing": { target: devAuthTarget },
+        "/q/": { target: devAuthTarget },
         "/api/pdf2word": {
           target: devPdf2WordTarget,
           rewrite: (p) => p.replace(/^\/api\/pdf2word/, ""),

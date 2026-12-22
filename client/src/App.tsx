@@ -19,6 +19,9 @@ const PdfToImage = lazy(() => import("@/pages/PdfToImage"));
 const ImageToPdf = lazy(() => import("@/pages/ImageToPdf"));
 const WatermarkPdf = lazy(() => import("@/pages/WatermarkPdf"));
 const ProtectPdf = lazy(() => import("@/pages/ProtectPdf"));
+const PhoneSignature = lazy(() => import("@/pages/PhoneSignature"));
+const ReceiveSignature = lazy(() => import("@/pages/ReceiveSignature"));
+const SigningRequests = lazy(() => import("@/pages/SigningRequests"));
 const EditPdf = lazy(() => import("@/pages/EditPdf"));
 const OcrPdf = lazy(() => import("@/pages/OcrPdf"));
 const WordToPdf = lazy(() => import("@/pages/WordToPdf"));
@@ -42,6 +45,10 @@ const GuideArticle = lazy(() => import("@/pages/GuideArticle"));
 const RedactPdf = lazy(() => import("@/pages/RedactPdf"));
 const ScanDocument = lazy(() => import("@/pages/ScanDocument"));
 const Letterhead = lazy(() => import("@/pages/Letterhead"));
+const QrCentre = lazy(() => import("@/pages/QrCentre"));
+const MeetingCentre = lazy(() => import("@/pages/MeetingCentre"));
+const MeetingRegistration = lazy(() => import("@/pages/MeetingRegistration"));
+const DynamicQr = lazy(() => import("@/pages/DynamicQr"));
 const QrTools = lazy(() => import("@/pages/QrTools"));
 const ImageConvert = lazy(() => import("@/pages/ImageConvert"));
 
@@ -91,10 +98,16 @@ function Tools() {
           <Route path="/scan" component={ScanDocument} />
           <Route path="/watermark-pdf" component={WatermarkPdf} />
           <Route path="/letterhead" component={Letterhead} />
-          <Route path="/qr-codes" component={QrTools} />
+          <Route path="/qr-codes" component={QrCentre} />
+          <Route path="/qr-codes/static" component={QrTools} />
+          <Route path="/qr-codes/dynamic" component={DynamicQr} />
+          <Route path="/meetings" component={MeetingCentre} />
+          <Route path="/meetings/:id" component={MeetingCentre} />
           <Route path="/convert-images" component={ImageConvert} />
           <Route path="/protect-pdf" component={ProtectPdf} />
           <Route path="/redact-pdf" component={RedactPdf} />
+          <Route path="/signing/requests/:id" component={SigningRequests} />
+          <Route path="/signing/requests" component={SigningRequests} />
           <Route path="/sign-pdf">{() => <EditPdf intent="sign" />}</Route>
           <Route path="/edit-pdf">{() => <EditPdf intent="edit" />}</Route>
           <Route path="/ocr-pdf" component={OcrPdf} />
@@ -116,6 +129,11 @@ function Gate() {
   const [location] = useLocation();
   const onAuthPage = AUTH_PATHS.includes(location);
 
+  if (location === "/signing/phone") return <Suspense fallback={<PageLoading />}><PhoneSignature /></Suspense>;
+  if (location === "/signing/receive") return <Suspense fallback={<PageLoading />}><ReceiveSignature /></Suspense>;
+
+  if (/^\/register\/[A-Za-z0-9_-]{32}$/.test(location)) return <Suspense fallback={<PageLoading />}><MeetingRegistration key={location} /></Suspense>;
+
   if (!features.authRequired) {
     return onAuthPage ? <Redirect to="/" /> : <Tools />;
   }
@@ -136,6 +154,11 @@ function Gate() {
 
 function SessionWorkspace() {
   const { user, status } = useAuth();
+  const [location] = useLocation();
+  // Public invitation secrets must survive the asynchronous staff-session check.
+  // Keep these screens outside the account-keyed local-tool workspace.
+  if (location === "/signing/phone") return <Suspense fallback={<PageLoading />}><PhoneSignature /></Suspense>;
+  if (location === "/signing/receive") return <Suspense fallback={<PageLoading />}><ReceiveSignature /></Suspense>;
   const scope = user?.email ?? status;
   return <ToolPreferencesProvider key={scope} scope={scope}><FileVaultProvider><ScrollToTop /><Gate /></FileVaultProvider></ToolPreferencesProvider>;
 }

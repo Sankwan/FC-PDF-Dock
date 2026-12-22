@@ -5,9 +5,14 @@
 //   users     the email address, when the account was created, and whether IT has disabled it
 //   codes     one pending sign-in code per email, as a keyed hash (never the code itself)
 //   sessions  a keyed hash of each session token and its fixed expiry
-// No names, no staff IDs, no sign-in history, no activity, no IP addresses,
-// and no documents.
+// Auth keeps no names, staff IDs, sign-in history, activity or documents.
+// The optional QR Centre adds explicit meeting/registration and link records
+// below, governed by department permissions and its displayed data-use notice.
+// Optional online signing stores PDFs, recipients, sessions and notification jobs
+// in separate tables with explicit upload consent and bounded retention.
 import fs from "node:fs";
+import { migrateSigning } from "./signing-db.js";
+import { migrateCentre } from "./centre-db.js";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -47,6 +52,9 @@ export const openDb = (file) => {
     );
     CREATE INDEX IF NOT EXISTS sessions_email ON sessions (email);
   `);
+
+  migrateCentre(db);
+  migrateSigning(db);
 
   const q = {
     getUser: db.prepare("SELECT * FROM users WHERE email = ?"),

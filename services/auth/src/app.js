@@ -16,11 +16,13 @@
 // a link for convenience, but it only pre-fills the code (in the URL
 // fragment, which never reaches the server or its logs); the person still
 // presses "Confirm" in the app.
+import { createSigning } from "./signing.js";
 import crypto from "node:crypto";
+import { createCentre } from "./centre.js";
 import { normaliseEmail, validateStaffEmail, namesFromEmail, createAllowlist } from "./staff.js";
 import { buildCodeEmail } from "./mailer.js";
 
-const MAX_BODY_BYTES = 8 * 1024;
+const MAX_BODY_BYTES = 16 * 1024;
 
 export const createApp = ({ config, store, mailer, now = () => Date.now() }) => {
   const { q } = store;
@@ -57,12 +59,12 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
         size += c.length;
         if (size > MAX_BODY_BYTES) {
           reject(Object.assign(new Error("Body too large"), { status: 413 }));
-          req.destroy();
           return;
         }
-        chunks.push(c);
+        if (size <= MAX_BODY_BYTES) chunks.push(c);
       });
       req.on("end", () => {
+        if (size > MAX_BODY_BYTES) return;
         try {
           resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
         } catch {
@@ -102,7 +104,7 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
         .split(";")
         .map((p) => p.trim().split("="))
         .filter(([k, v]) => k && v)
-        .map(([k, v]) => [k, decodeURIComponent(v)])
+        .map(([k, v]) => [k, v])
     );
 
   const sessionCookie = (token, maxAgeSeconds) =>
@@ -239,8 +241,14 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
     "GET /api/auth/health": { handler: (req, res) => send(res, 200, { status: "ok" }) },
   };
 
-  return async (req, res) => {
+  const centre = createCentre({ config, store, now, currentSession, readJson, send, fail, originOk, clientIp });
+
+  const signing = createSigning({ config, store, mailer, now, currentSession, send, fail, originOk, clientIp });
+
+  const handler = async (req, res) => {
     const url = new URL(req.url, "http://internal");
+    if (await signing(req, res, url)) return;
+    if (await centre(req, res, url)) return;
     const route = routes[`${req.method} ${url.pathname}`];
     if (!route) return fail(res, 404, "not_found", "Not found.");
     try {
@@ -255,4 +263,6 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
       return fail(res, 500, "server_error", "Something went wrong on our side. Try again.");
     }
   };
+  handler.maintenance = signing.maintenance;
+  return handler;
 };

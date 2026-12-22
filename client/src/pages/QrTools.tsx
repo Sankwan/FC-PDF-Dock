@@ -1,3 +1,4 @@
+import { CentreNav } from "@/components/CentreShared";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import ToolHeader from "@/components/ToolHeader";
@@ -84,9 +85,10 @@ export default function QrTools() {
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <ToolHeader
           category="Official documents"
-          title="QR codes"
+          title="Static QR codes & reader"
           description="Create a QR code or read one from an image, entirely on this device."
         />
+        <CentreNav />
         <div className="grid max-w-5xl gap-5 lg:grid-cols-2">
           <div className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
             <h2 className="text-lg font-semibold">Create a code</h2>
@@ -130,7 +132,7 @@ export default function QrTools() {
             )}
           </div>
           <div className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
-            <h2 className="text-lg font-semibold">Read a code</h2>
+            <h2 id="read-qr" className="text-lg font-semibold">Read a code</h2>
             {!busy && (
               <FileUpload
                 title="Choose a QR image"

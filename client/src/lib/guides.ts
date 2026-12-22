@@ -126,10 +126,13 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "qr-codes",
-    when: "Create a QR code for a link or text, or read a QR code from a photo.",
+    when: "Create and read local QR images, register departmental meetings or manage reusable QR links.",
     steps: [
-      "Choose Create a code and type the link or text, or choose Read a code and pick a photo of the code.",
-      "Save the QR image, or copy the text it contains.",
+      "Open Static codes & reader to create an image from text or a link, or read a code from a photo. These tools run on your device.",
+      "For a meeting, staff with department permissions choose Meetings, create a meeting and publish its registration page. Share the automatically generated registration QR or link.",
+      "Use the meeting dashboard to review registrations, close or reopen the form and export CSV, Excel or PDF. A link visit is not proof of attendance.",
+      "For a reusable link, choose Dynamic codes and enter an ICT-approved HTTPS destination. Editing the destination keeps the printed QR unchanged.",
+      "Meetings, participant data and dynamic destinations are stored centrally and require an internet connection. Demo access includes only local QR tools.",
     ],
   },
 

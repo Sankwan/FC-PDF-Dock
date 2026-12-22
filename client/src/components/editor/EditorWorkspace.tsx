@@ -48,9 +48,10 @@ interface Props {
   /** Where this person's draft is kept (see lib/editor/draft.ts). */
   draftScope: string;
   onClose: () => void;
+  onRequestSignatures?: (file: File) => void;
 }
 
-const EditorWorkspace = ({ file, startWithSignature, initialObjects, draftScope, onClose }: Props) => {
+const EditorWorkspace = ({ file, startWithSignature, initialObjects, draftScope, onClose, onRequestSignatures }: Props) => {
   const { toast } = useToast();
   const [pdf, setPdf] = useState<PdfDoc | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
@@ -854,7 +855,7 @@ const EditorWorkspace = ({ file, startWithSignature, initialObjects, draftScope,
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; setMenu(null); if (f) insertImage(f); }} />
 
       <SignatureSheet open={signOpen} onOpenChange={setSignOpen} onPlace={placeSignature} />
-      <ResultSheet result={result} onClose={() => setResult(null)} onDone={finish} />
+      <ResultSheet result={result} onClose={() => setResult(null)} onDone={finish} onRequestSignatures={onRequestSignatures ? file => { writeEditDraft(null, draftScope).catch(() => undefined); onRequestSignatures(file); } : undefined} />
     </div>
   );
 };

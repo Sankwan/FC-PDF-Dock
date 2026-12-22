@@ -35,10 +35,10 @@ const WorkflowPreview = () => (
   </figure>
 );
 
-const AuthPage = ({ fromLink = false }: { fromLink?: boolean }) => {
+const AuthPage = ({ fromLink = false, returnTo = "/", staffOnly = false }: { fromLink?: boolean; returnTo?: string; staffOnly?: boolean }) => {
   const [, navigate] = useLocation();
   const { setSignedIn, enterDemo, offline } = useAuth();
-  const [mode, setMode] = useState<"demo" | "staff">(features.demoMode && !fromLink ? "demo" : "staff");
+  const [mode, setMode] = useState<"demo" | "staff">(features.demoMode && !fromLink && !staffOnly ? "demo" : "staff");
 
   const [step, setStep] = useState<"email" | "code">(fromLink ? "code" : "email");
   const [email, setEmail] = useState("");
@@ -118,7 +118,7 @@ const AuthPage = ({ fromLink = false }: { fromLink?: boolean }) => {
     try {
       const { user } = await authFetch<{ user: StaffUser }>("/verify", { method: "POST", body: { email, code: digits } });
       setSignedIn(user);
-      navigate("/");
+      navigate(returnTo);
     } catch (err) {
       setError(err instanceof ApiError ? { message: err.message, field: err.field } : { message: "Something went wrong. Try again." });
     } finally {
@@ -138,7 +138,7 @@ const AuthPage = ({ fromLink = false }: { fromLink?: boolean }) => {
       setError({ message: "Use the demo email and code shown below, or select Fill demo details." }); return;
     }
     enterDemo();
-    navigate("/");
+    navigate(returnTo);
   };
   const fillDemo = () => { setEmail(DEMO_EMAIL); setCode(DEMO_CODE); setError(null); };
 
@@ -158,7 +158,7 @@ const AuthPage = ({ fromLink = false }: { fromLink?: boolean }) => {
         <section id="sign-in-form" tabIndex={-1} className="auth-form-section" aria-labelledby="sign-in-title">
           <h2 id="sign-in-title">Welcome to {brand.name}.</h2>
           <p className="auth-form-intro">{demo ? "Take the tools for a test run. No staff account needed." : "Sign in with your official email. We’ll send you a code."}</p>
-          {features.demoMode && <div className="auth-modes" role="group" aria-label="Choose access type">
+          {features.demoMode && !staffOnly && <div className="auth-modes" role="group" aria-label="Choose access type">
             <button type="button" aria-pressed={demo} disabled={busy} onClick={() => switchMode("demo")}>Demo access</button>
             <button type="button" aria-pressed={!demo} disabled={busy} onClick={() => switchMode("staff")}>Staff sign-in</button>
           </div>}

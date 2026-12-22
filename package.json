@@ -14,7 +14,9 @@
     "vendor:opencv": "node -e \"require('fs').copyFileSync('node_modules/@techstark/opencv-js/dist/opencv.js','client/public/opencv/opencv.js')\"",
     "test": "tsx --test tests/*.test.ts",
     "test:deployment": "node scripts/test-deployment.mjs",
-    "test:pdf2word": "node scripts/test-pdf2word.mjs"
+    "test:pdf2word": "node scripts/test-pdf2word.mjs",
+    "check:signing-site": "node scripts/check-signing-site.mjs",
+    "fixture:signing": "node scripts/create-signing-test-pdf.mjs"
   },
   "dependencies": {
     "@fontsource-variable/public-sans": "^5.3.0",

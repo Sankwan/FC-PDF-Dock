@@ -47,6 +47,10 @@ try {
   origin = `http://${docker('port', `${name}-web`, '8080/tcp')}`;
   await waitFor('/', 200, 'PDFDock deployment fixture');
   await waitFor('/scan', 200, 'PDFDock deployment fixture');
+  await waitFor('/signing/receive', 200, 'PDFDock deployment fixture');
+  const recipientPage = await fetch(`${origin}/signing/phone`);
+  assert.equal(recipientPage.headers.get('cache-control'), 'no-store');
+  assert.equal(recipientPage.headers.get('referrer-policy'), 'no-referrer');
   await waitFor('/api/pdf2word/health', 403);
   await waitFor('/api/auth/health', 502);
   assert.equal(docker('inspect', '-f', '{{.State.Running}}', `${name}-web`), 'true');
@@ -60,6 +64,13 @@ try {
   });
   assert.equal(posted.status, 200);
   assert.equal(await posted.text(), 'POST /api/auth/request-code?probe=2');
+  const signingPost = await fetch(`${origin}/api/signing/requests`, {
+    method: 'POST', body: JSON.stringify({ fixture: 'x'.repeat(64000) }),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer disposable-test-token' },
+  });
+  assert.equal(signingPost.status, 200);
+  assert.equal(await signingPost.text(), 'POST /api/signing/requests');
+  console.log('PASS: public signing pages avoid caching; signing API preserves paths and accepts document-sized bodies.');
   console.log('PASS: auth recovers without web restart; original path, query and method preserved.');
   for (const [suffix, key] of [['pilot', 'server-only-test-key'], ['no-key', '']]) {
     docker('run', '-d', '--name', `${name}-${suffix}`, '--network', name,

@@ -6,7 +6,7 @@ const faqs = [
     id: "upload",
     question: "Do my files get uploaded anywhere?",
     answer:
-      "Document tools process files in your browser. Required engines must be loaded before offline use. Signing in to a staff account still needs the sign-in service.",
+      "Document tools process files in your browser. Required engines must be loaded before offline use. Signing in needs the staff service. Optional phone signing transfers only your signature. Inviting other signers uploads the PDF after you review and confirm the request.",
   },
   {
     id: "size",
@@ -24,7 +24,7 @@ const faqs = [
     id: "account",
     question: "What do you keep about me?",
     answer:
-      "Your staff account uses your official email address. Scanner drafts are saved in this browser for recovery, so clear them when you finish on a shared device. Drafts older than 24 hours are removed when you next open the scanner. Tool-opening counts stay in this browser; they do not include document names or contents. You can clear tool usage on the tools page.",
+      "Your staff account uses your official email address. Online signing requests store the PDF, recipients and signing activity until the configured retention period ends. QR Centre department memberships, meeting registrations, reusable-link destinations and their audit histories are stored centrally for authorized staff. Link visits are counted by day without storing IP addresses or participant identities in analytics. Scanner drafts are saved in this browser for recovery, so clear them when you finish on a shared device. Drafts older than 24 hours are removed when you next open the scanner. Tool-opening counts stay in this browser; they do not include document names or contents. You can clear tool usage on the tools page.",
   },
 ];
 

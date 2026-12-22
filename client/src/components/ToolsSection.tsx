@@ -19,7 +19,7 @@ export interface Tool {
 }
 
 export const tools: Tool[] = [
-  { id: "qr-codes", title: "QR codes", description: "Create a QR image or read a code from a picture on this device.", link: "/qr-codes", icon: QrCode, group: "official", isNew: true },
+  { id: "qr-codes", title: "QR Code Centre", description: "Create and read QR images, organize meetings and manage reusable links.", link: "/qr-codes", icon: QrCode, group: "official", isNew: true },
   { id: "convert-images", title: "Convert images", description: "Convert HEIC, TIFF and other images to JPG, PNG or WebP.", link: "/convert-images", icon: Image, group: "convert", isNew: true },
   { id: "merge-pdfs", title: "Merge PDFs", description: "Combine several PDFs into one, in the order you choose.", link: "/merge-pdfs", icon: Combine, group: "organise" },
   { id: "split-pdf", title: "Split PDF", description: "Pull out pages or split a PDF into separate files.", link: "/split-pdf", icon: Scissors, group: "organise" },

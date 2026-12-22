@@ -42,6 +42,7 @@ export async function renderPreview(src: PDFDocument, pageNumber: number, transf
 export function useLivePreview(file: File | null, pageNumber: number, transform: PageTransform, deps: unknown[], pixelWidth = 560) {
   const [preview, setPreview] = useState<PagePreview | null>(null);
   const [pageCount, setPageCount] = useState(0);
+  const [previewPage, setPreviewPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const docRef = useRef<{ file: File; doc: Promise<PDFDocument> } | null>(null);
@@ -62,7 +63,7 @@ export function useLivePreview(file: File | null, pageNumber: number, transform:
         const count = doc.getPageCount();
         setPageCount(count);
         const result = await renderPreview(doc, Math.min(Math.max(1, pageNumber), count), transform, pixelWidth);
-        if (id === run.current) { setPreview(result); setError(null); }
+        if (id === run.current) { setPreview(result); setPreviewPage(Math.min(Math.max(1, pageNumber), count)); setError(null); }
       } catch (err) {
         console.error(err);
         if (id === run.current) setError(err instanceof Error ? err.message : "Couldn't preview this page.");
@@ -74,5 +75,5 @@ export function useLivePreview(file: File | null, pageNumber: number, transform:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, pageNumber, pixelWidth, ...deps]);
 
-  return { preview, pageCount, error, busy };
+  return { preview, pageCount, error, busy, previewPage };
 }

@@ -5,14 +5,19 @@
   "description": "Staff sign-in (email code) for PDFDock, Forestry Commission",
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
     "test": "node --test",
-    "admin": "node src/admin.js"
+    "admin": "node src/admin.js",
+    "migrate": "node src/migrate.js",
+    "check:mail": "node --env-file-if-exists=.env src/mail-check.js"
   },
   "dependencies": {
-    "nodemailer": "^10.0.11"
+    "nodemailer": "^10.0.11",
+    "pdf-lib": "1.17.1"
   }
 }
