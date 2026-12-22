@@ -28,3 +28,9 @@ explicitly optional; review identifies recipients who choose their own positions
 Unassigned recipients can tap/click the PDF, adjust or remove positions, preview
 the signature and confirm before finishing. The PDF displays only the signature
 image, without a printed signing date. Keep the existing palette and controls.
+
+Signature boxes move by dragging and resize from a small round corner dot. The
+visible dot stays 12px at small signature sizes; a transparent 44px target makes
+it easier to grab. Arrow keys provide keyboard movement and resizing. Suggested
+recipient positions can be moved on their assigned page. Editing a position resets
+signing consent. Activity history remains unchanged.

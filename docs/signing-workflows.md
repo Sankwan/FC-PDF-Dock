@@ -56,9 +56,11 @@ The dedicated test sender now supports `MAIL_MODE=resend` over HTTPS as well as 
 Senders can proceed directly from recipients to Review & send without assigning
 fields. Some recipients may have assigned fields while others choose their own
 positions. Each unassigned recipient reviews the current PDF, creates a signature,
-places at least one position and explicitly confirms. They can adjust dimensions
-and remove positions before finishing. Assignments for other recipients cannot be
-changed. The server validates ownership, page bounds, dimensions, overlap and the
+places at least one position and explicitly confirms. They can drag signatures,
+resize them with the small round corner handle, and remove their added positions
+before finishing. Recipients with suggested positions can move and resize their
+own boxes on their assigned pages. Numeric placement inputs are removed. Other
+recipients' positions cannot be changed. The server validates ownership, page bounds, dimensions, overlap and the
 100-field limit, persists chosen positions with the signed revision, and preserves
 sequential routing and duplicate/concurrent-submission protection. No schema
 migration is required. Existing requests retain their assignments.
@@ -69,11 +71,15 @@ separate activity record. Dates already present in an input PDF are preserved;
 this change does not remove content from previously signed documents. Deploy
 frontend and auth together before testing new fieldless requests.
 
-Validation: 51 backend tests and 86 frontend/library tests passed, along with
+Validation: 51 backend tests and 88 frontend/library tests passed, along with
 TypeScript, production build and Docker routing checks. The stamping regression
 decodes saved PDF drawing streams across all four right-angle rotations and
 checks that the signature image is present without added text operators. Local
 Brave checks sent a synthetic PDF without fields, placed and previewed a test
 mark as a recipient, and completed signing; recipient controls were inspected at
 390 × 844. Console-only mail and an in-memory database were used. These checks
-do not establish live inbox delivery or physical-phone behavior.
+do not establish live inbox delivery or physical-phone behavior. Additional local
+Brave checks moved and resized a suggested signature, confirmed that moving resets
+consent, and completed signing. Dragging and resizing were also exercised with a
+390 × 844 emulated viewport. The visible corner control is a fixed 12px round dot
+with a larger transparent pointer target.

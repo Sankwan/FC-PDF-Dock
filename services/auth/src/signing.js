@@ -276,6 +276,17 @@ export function createSigning({ config, store, mailer, now, currentSession, send
             if (body.fields.some(f => !f || f.recipient !== r.position)) problem(400, 'You can only place your own signature.');
             fields = validateFields([...fields, ...body.fields], JSON.parse(e.pages), recipients(e.id).length, { requireEachRecipient: false });
             ownFields = fields.filter(f => f.recipient === r.position);
+          } else if (body.fields !== undefined) {
+            // Recipients may move/resize their own suggested positions. Keep
+            // the assigned boxes and pages, and never accept edits for others.
+            if (!Array.isArray(body.fields) || body.fields.length !== ownFields.length) problem(400, 'Keep each of your signature positions before finishing.');
+            const positions = new Map(body.fields.map(f => [f?.id, f]));
+            if (positions.size !== ownFields.length || ownFields.some(f => {
+              const moved = positions.get(f.id);
+              return !moved || moved.recipient !== r.position || moved.page !== f.page;
+            })) problem(400, 'You can only move your own signature positions on their assigned pages.');
+            fields = validateFields(fields.map(f => f.recipient === r.position ? positions.get(f.id) : f), JSON.parse(e.pages), recipients(e.id).length, { requireEachRecipient: false });
+            ownFields = fields.filter(f => f.recipient === r.position);
           }
           const pdf = await applySignature(e.pdf, body.signature, ownFields, e.id);
           transaction(() => {

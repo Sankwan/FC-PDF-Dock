@@ -61,7 +61,8 @@ test('complete sequential signing, mailbox verification, ownership and final cop
   assert.equal(detail.body.fields.length, 1); assert.equal(detail.body.fields[0].recipient, 0);
   assert.equal((await f.call('POST', '/recipient/sign', { version: 1, signature }, first)).status, 400);
   assert.equal((await f.call('POST', '/recipient/sign', { version: 7, consent: true, signature }, first)).status, 409);
-  const signed = await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature, fields: [{ recipient: 1 }] }, first);
+  assert.equal((await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature, fields: [{ recipient: 1 }] }, first)).status, 400);
+  const signed = await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature }, first);
   assert.equal(signed.status, 200); assert.equal(signed.body.version, 2);
   assert.equal(f.mailer.sent.at(-1).to, 'second@example.com');
   assert.equal((await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature }, first)).status, 200);
@@ -112,17 +113,21 @@ test('fieldless requests let each recipient place signatures; retries persist on
   const empty = await f.create({ fields: [] }); assert.deepEqual(empty.fields, []);
 });
 
-test('mixed requests preserve assigned fields and validate later self-placement against prior signatures', async t => {
+test('mixed requests allow dragging own suggested fields and validate later placement against prior signatures', async t => {
   const f = await fixture(t), e = await f.create({ fields: [f.payload.fields[0]] });
   const first = await f.verify(e.recipients[0]);
   assert.equal((await f.call('GET', '/recipient', undefined, first)).body.placementRequired, false);
-  // Assigned recipients cannot move their signature by sending alternate coordinates.
-  await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature, fields: [{ ...f.payload.fields[0], x: 300 }] }, first);
+  const own = (await f.call('GET', '/recipient', undefined, first)).body.fields[0];
+  for (const fields of [[], [{ ...own, recipient: 1 }], [{ ...own, page: 1 }], [{ ...own, id: 'another-field' }], [{ ...own, x: 590 }]]) {
+    assert.equal((await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature, fields }, first)).status, 400);
+  }
+  const moved = await f.call('POST', '/recipient/sign', { version: 1, consent: true, signature, fields: [{ ...own, x: 300, w: 200, h: 80 }] }, first);
+  assert.equal(moved.status, 200);
   const after = (await f.call('GET', '/requests/' + e.id)).body;
-  assert.equal(after.fields[0].x, f.payload.fields[0].x);
+  assert.equal(after.fields[0].x, 300); assert.equal(after.fields[0].w, 200); assert.equal(after.fields[0].h, 80);
   const second = await f.verify(e.recipients[1]);
   assert.equal((await f.call('GET', '/recipient', undefined, second)).body.placementRequired, true);
-  assert.equal((await f.call('POST', '/recipient/sign', { version: 2, consent: true, signature, fields: [{ ...f.payload.fields[0], recipient: 1 }] }, second)).status, 400);
+  assert.equal((await f.call('POST', '/recipient/sign', { version: 2, consent: true, signature, fields: [{ ...own, x: 300, recipient: 1 }] }, second)).status, 400);
   const done = await f.call('POST', '/recipient/sign', { version: 2, consent: true, signature, fields: [f.payload.fields[1]] }, second);
   assert.equal(done.status, 200); assert.equal(done.body.status, 'completed');
 });
