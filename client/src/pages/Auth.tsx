@@ -15,6 +15,9 @@ const emailProblem = (email: string): string | null => {
   if (!e) return "Enter your official email address.";
   if (!e.includes("@")) return `Enter your full address, like firstname.lastname@${domain}.`;
   const at = e.lastIndexOf("@");
+  // The API owns the exact temporary-mailbox allowlist. Do not publish it in
+  // the browser bundle or treat this syntax check as permission to sign in.
+  if (e.length <= 120 && /^[a-z0-9]+(?:[.+][a-z0-9]+)*@gmail\.com$/.test(e)) return null;
   if (e.slice(at + 1) !== domain) return `Use your official @${domain} address.`;
   if (!/^[a-z]+(?:-[a-z]+)*(?:\.[a-z]+(?:-[a-z]+)*)+\d{0,3}$/.test(e.slice(0, at))) return `Use the firstname.lastname@${domain} format.`;
   return null;
@@ -157,7 +160,7 @@ const AuthPage = ({ fromLink = false, returnTo = "/", staffOnly = false }: { fro
         <WorkflowPreview />
         <section id="sign-in-form" tabIndex={-1} className="auth-form-section" aria-labelledby="sign-in-title">
           <h2 id="sign-in-title">Welcome to {brand.name}.</h2>
-          <p className="auth-form-intro">{demo ? "Take the tools for a test run. No staff account needed." : "Sign in with your official email. We’ll send you a code."}</p>
+          <p className="auth-form-intro">{demo ? "Take the tools for a test run. No staff account needed." : "Use your official email or a temporary Gmail address approved by ICT. We’ll send you a code."}</p>
           {features.demoMode && !staffOnly && <div className="auth-modes" role="group" aria-label="Choose access type">
             <button type="button" aria-pressed={demo} disabled={busy} onClick={() => switchMode("demo")}>Demo access</button>
             <button type="button" aria-pressed={!demo} disabled={busy} onClick={() => switchMode("staff")}>Staff sign-in</button>
@@ -167,7 +170,7 @@ const AuthPage = ({ fromLink = false, returnTo = "/", staffOnly = false }: { fro
           {error && !error.field && <p className="auth-error" role="alert">{error.message}</p>}
           <form onSubmit={demo ? submitDemo : step === "email" ? requestCode : verify} noValidate className="auth-form" aria-busy={busy}>
             <div>
-              <div className="auth-label-row"><Label htmlFor="email">{demo ? "Demo email" : "Official email"}</Label>
+              <div className="auth-label-row"><Label htmlFor="email">{demo ? "Demo email" : "Sign-in email"}</Label>
                 {!demo && step === "code" && <button type="button" disabled={busy} onClick={() => { setStep("email"); setError(null); setNotice(null); }}>Change address</button>}
               </div>
               <Input id="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false}

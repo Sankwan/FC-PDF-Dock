@@ -335,6 +335,12 @@ Analysis, scope and rollout checks: [signing workflows](docs/signing-workflows.m
 
 ### Dedicated Resend test sender
 
+During the FC mail outage, exact approved Gmail accounts can use real email-code
+sign-in through the backend-only `TEMP_SIGNIN_EMAILS` setting. It defaults to
+empty; clearing it and redeploying revokes those accounts' sender sessions and
+pending codes. This does not grant other Gmail users access or automatically
+assign department permissions. See [temporary access and removal steps](docs/temporary-gmail-access.md).
+
 `MAIL_MODE=resend` sends through the HTTPS API, supported on Railway plans that block SMTP. It requires `RESEND_API_KEY` and an authorized `MAIL_FROM`. The optional `MAIL_TEST_RECIPIENT` restricts Resend sends to one test inbox without redirecting other people's codes. A test-domain sender can reach only the Resend account's own email; sending to others requires a verified domain. See [account setup and local test steps](docs/resend-test-sender.md).
 
 `check:mail` verifies SMTP connections, but for Resend its default run checks local configuration only. An explicitly requested `--send-test --to` sends one diagnostic; provider acceptance is not inbox delivery. Provider secrets stay on the server. Live email status uses “Mail service accepted” for either transport.

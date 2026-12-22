@@ -1,4 +1,5 @@
 // All settings come from environment variables (see ../.env.example).
+import { parseTemporarySignInEmails } from "./staff.js";
 const bool = (v, fallback) => (v === undefined || v === "" ? fallback : /^(1|true|yes)$/i.test(v));
 const int = (v, fallback) => (v === undefined || v === "" ? fallback : Number.parseInt(v, 10));
 
@@ -10,13 +11,16 @@ export const config = {
   // Used for the link in the sign-in email and to check the Origin header.
   publicUrl: (process.env.PUBLIC_URL || "http://localhost:5173").replace(/\/$/, ""),
 
-  // Only addresses on this domain can have an account.
+  // Normal staff domain; exact temporary Gmail exceptions are configured below.
   emailDomain: (process.env.STAFF_EMAIL_DOMAIN || "fc.gov.gh").toLowerCase(),
 
   // Optional: a file listing the addresses allowed to sign in (one per
   // line, or a CSV whose first column is the email). Leave unset to allow
   // any correctly formatted @fc.gov.gh address.
   allowlistFile: process.env.STAFF_ALLOWLIST_FILE || "",
+
+  // Explicit, temporary Gmail exceptions; empty restores FC-only access.
+  temporarySignInEmails: parseTemporarySignInEmails(process.env.TEMP_SIGNIN_EMAILS),
 
   qrBaseUrl: (process.env.QR_BASE_URL || process.env.PUBLIC_URL || "http://localhost:5173").replace(/\/$/, ""),
   qrAllowedHosts: (process.env.QR_ALLOWED_HOSTS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean),

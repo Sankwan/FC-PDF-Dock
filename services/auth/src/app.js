@@ -19,7 +19,7 @@
 import { createSigning } from "./signing.js";
 import crypto from "node:crypto";
 import { createCentre } from "./centre.js";
-import { normaliseEmail, validateStaffEmail, namesFromEmail, createAllowlist } from "./staff.js";
+import { normaliseEmail, validateSignInEmail, namesFromEmail, createAllowlist } from "./staff.js";
 import { buildCodeEmail } from "./mailer.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -27,6 +27,8 @@ const MAX_BODY_BYTES = 16 * 1024;
 export const createApp = ({ config, store, mailer, now = () => Date.now() }) => {
   const { q } = store;
   const allowlist = createAllowlist(config.allowlistFile);
+  const emailProblem = email => validateSignInEmail(email, config.emailDomain, config.temporarySignInEmails);
+  const temporaryEmail = email => config.temporarySignInEmails?.includes(email) === true;
   const ipHits = new Map(); // ip -> [timestamps], in memory only, for rate limiting
   const secret = config.secret || "dev-only-secret-do-not-use-in-production";
 
@@ -126,7 +128,7 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
     const hash = keyedHash(token);
     const row = q.getSession.get(hash);
     if (!row) return null;
-    if (row.expires_at < now() || row.status !== "active") {
+    if (row.expires_at < now() || row.status !== "active" || emailProblem(row.email)) {
       q.deleteSession.run(hash);
       return null;
     }
@@ -139,14 +141,14 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
   const requestCode = async (req, res) => {
     const body = await readJson(req);
     const email = normaliseEmail(body.email);
-    const emailError = validateStaffEmail(email, config.emailDomain);
+    const emailError = emailProblem(email);
     if (emailError) return fail(res, 400, "invalid_email", emailError, { field: "email" });
 
     const existing = q.getUser.get(email);
     if (existing && existing.status !== "active") {
       return fail(res, 403, "account_disabled", "This address has been blocked from PDFDock. Contact the MIS/IT unit.");
     }
-    if (!existing && !allowlist.has(email)) {
+    if (!existing && !temporaryEmail(email) && !allowlist.has(email)) {
       return fail(res, 403, "not_on_staff_list", "This address isn't on the PDFDock staff list yet. Contact the MIS/IT unit.", { field: "email" });
     }
 
@@ -182,6 +184,18 @@ export const createApp = ({ config, store, mailer, now = () => Date.now() }) => 
     const email = normaliseEmail(body.email);
     const code = String(body.code ?? "").replace(/\D/g, "");
     if (!email || code.length !== 6) return fail(res, 400, "invalid_code", "Enter the 6-digit code from the email.", { field: "code" });
+
+    // Recheck eligibility: removing the temporary exception must also stop
+    // pending codes, not just future code requests and existing sessions.
+    const emailError = emailProblem(email);
+    if (emailError) {
+      q.deleteCode.run(email);
+      return fail(res, 400, "invalid_email", emailError, { field: "email" });
+    }
+    if (!q.getUser.get(email) && !temporaryEmail(email) && !allowlist.has(email)) {
+      q.deleteCode.run(email);
+      return fail(res, 403, "not_on_staff_list", "This address isn't on the PDFDock staff list yet. Contact the MIS/IT unit.", { field: "email" });
+    }
 
     const row = q.getCode.get(email);
     const t = now();

@@ -2,6 +2,13 @@
 
 ## Current status
 
+Update, 22 December 2026: the owner reports `fcpdfdock.site` verified in Resend.
+The hosted app and auth health are reachable, but the signing build has not been
+deployed there. Temporary Gmail sign-in is now implemented on the feature branch;
+see [activation and removal](temporary-gmail-access.md). The earlier preparation
+notes below are historical. Domain verification does not establish live email
+delivery, and neither physical-phone acceptance result is marked passed.
+
 Preparation is complete; live validation is **not run**. The user selected Gmail-only testing with a dedicated sender. A local Resend test configuration is prepared, but its API key is missing and no staging HTTPS origin has been confirmed. See [Resend account setup](resend-test-sender.md). Android platform tools are installed; `adb devices -l` returned an empty list on 22 December 2026. USB inventory showed no attached iPhone. Responsive desktop captures and automated tests are not physical-device evidence.
 
 A phone does not need USB debugging to test the feature: scan the desktop QR with its camera and open the staging site in its browser. USB inspection is optional for troubleshooting. A staging site reachable over mobile data lets us check the actual cross-network workflow without exposing a laptop development server.
